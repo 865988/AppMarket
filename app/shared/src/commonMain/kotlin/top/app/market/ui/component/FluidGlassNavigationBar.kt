@@ -75,7 +75,7 @@ fun FluidGlassNavigationBar(
 
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = glass.navBarColor,
+        color = glass.navBarColor.copy(alpha = 1f),
         tonalElevation = 0.dp,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {

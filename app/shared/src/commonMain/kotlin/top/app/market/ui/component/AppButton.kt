@@ -6,11 +6,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -23,6 +23,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
@@ -40,6 +42,9 @@ import top.app.market.resources.install
 import top.app.market.resources.installing_short
 import top.app.market.resources.waiting_install_confirmation
 import top.app.market.ui.model.AppActionKind
+
+private val CompactActionPillWidth = 76.dp
+private val CompactActionPillHeight = 34.dp
 
 @Composable
 fun AppButton(
@@ -117,13 +122,13 @@ fun AppCompactButton(
     Surface(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.widthIn(min = 64.dp).height(34.dp),
+        modifier = modifier.widthIn(min = 68.dp).height(CompactActionPillHeight),
         shape = RoundedCornerShape(50),
         color = if (enabled) container else container.copy(alpha = 0.45f),
         border = if (primary) null else BorderStroke(0.8.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
     ) {
         Box(
-            modifier = Modifier.padding(horizontal = 14.dp),
+            modifier = Modifier.padding(horizontal = 12.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -156,7 +161,11 @@ fun AppActionButton(
 
     if (!active) {
         val isPrimary = actionKind == AppActionKind.INSTALL || actionKind == AppActionKind.UPDATE
-        val btnModifier = if (fullWidth) modifier.fillMaxWidth().height(46.dp) else modifier
+        val btnModifier = if (fullWidth) {
+            modifier.fillMaxWidth().height(46.dp)
+        } else {
+            modifier.width(CompactActionPillWidth)
+        }
         if (fullWidth) {
             AppButton(
                 text = text,
@@ -211,39 +220,40 @@ fun AppActionButton(
 
     val trackColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
     val fillColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
+    val showProgressFill = phase == DownloadPhase.DOWNLOADING || phase == DownloadPhase.PAUSED
     val textColor = contrastColor(
         foreground = MaterialTheme.colorScheme.onPrimaryContainer,
         background = trackColor,
     )
-    val pillHeight = if (fullWidth) 46.dp else 34.dp
-    val boxModifier = (if (fullWidth) modifier.fillMaxWidth() else modifier.widthIn(min = 72.dp))
+    val pillHeight = if (fullWidth) 46.dp else CompactActionPillHeight
+    val boxModifier = (if (fullWidth) modifier.fillMaxWidth() else modifier.width(CompactActionPillWidth))
         .height(pillHeight)
         .clip(RoundedCornerShape(50))
         .background(trackColor)
+        .drawBehind {
+            if (showProgressFill) {
+                val fraction = progress.coerceAtLeast(0.06f).coerceAtMost(1f)
+                drawRect(
+                    color = fillColor,
+                    size = Size(width = size.width * fraction, height = size.height),
+                )
+            }
+        }
         .clickable(enabled = phase != DownloadPhase.INSTALLING, onClick = clickAction)
 
     Box(modifier = boxModifier, contentAlignment = Alignment.Center) {
-        if (phase == DownloadPhase.DOWNLOADING || phase == DownloadPhase.PAUSED) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .fillMaxWidth(progress.coerceAtLeast(0.06f))
-                    .fillMaxHeight()
-                    .background(fillColor),
-            )
-        }
         Text(
             text = label,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             fontSize = if (fullWidth) 14.sp else 12.sp,
             fontWeight = FontWeight.SemiBold,
-            color = if (progress > 0.55f && (phase == DownloadPhase.DOWNLOADING || phase == DownloadPhase.PAUSED)) {
+            color = if (progress > 0.55f && showProgressFill) {
                 contrastColor(MaterialTheme.colorScheme.onPrimary, fillColor)
             } else {
                 textColor
             },
-            modifier = Modifier.padding(horizontal = 12.dp),
+            modifier = Modifier.padding(horizontal = 8.dp),
         )
     }
 }

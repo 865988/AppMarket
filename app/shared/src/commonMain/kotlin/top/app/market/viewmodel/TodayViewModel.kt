@@ -1,4 +1,4 @@
-﻿package top.app.market.viewmodel
+package top.app.market.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -74,6 +74,12 @@ class TodayViewModel(
         val snapshot = _uiState.value
         if (snapshot.feedLoading || snapshot.feedLoadingMore) return
         if (snapshot.feed.items.isEmpty()) loadTodayData() else loadMore()
+    }
+
+    fun refreshFeed() {
+        val snapshot = _uiState.value
+        if (snapshot.feedLoading) return
+        loadTodayData()
     }
 
     private suspend fun switchSource(source: AppSource) {

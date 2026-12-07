@@ -12,6 +12,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -133,6 +135,7 @@ fun UpdatesTab(
                         onAction = onRequestAppListPermission,
                         modifier = Modifier
                             .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
                             .padding(emptyPadding),
                     )
 
@@ -140,6 +143,7 @@ fun UpdatesTab(
                         title = stringResource(Res.string.update_check_failed),
                         modifier = Modifier
                             .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
                             .padding(emptyPadding),
                     )
 
@@ -147,6 +151,7 @@ fun UpdatesTab(
                         title = stringResource(Res.string.no_updates),
                         modifier = Modifier
                             .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
                             .padding(emptyPadding),
                     )
 

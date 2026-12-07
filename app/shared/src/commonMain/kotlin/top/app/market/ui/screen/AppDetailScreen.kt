@@ -57,6 +57,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -207,6 +208,7 @@ private const val SCREENSHOT_CORNER_DP = 16f
 private const val LANDSCAPE_SCREENSHOT_RATIO = 16f / 9f
 private const val PROMOTION_EXPANDED_RATIO = 9f / 16f
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppDetailScreen(
     viewModel: AppDetailViewModel,
@@ -321,48 +323,61 @@ fun AppDetailScreen(
                 val contentPadding = PaddingValues(
                     start = PageHorizontalPadding,
                     end = PageHorizontalPadding,
-                    top = innerPadding.calculateTopPadding() + PageVerticalPadding,
+                    top = PageVerticalPadding,
                     bottom = innerPadding.calculateBottomPadding() + PageVerticalPadding + navBottom,
                 )
-                Crossfade(
-                    targetState = phase,
-                    modifier = Modifier.fillMaxSize(),
-                    label = "detail",
-                ) { target ->
-                    when (target) {
-                        DetailPhase.Loading -> LoadingBox(Modifier.fillMaxSize().padding(innerPadding))
-                        DetailPhase.Error -> MarketEmptyState(
-                            title = state.errorMessage,
-                            modifier = Modifier.fillMaxSize().padding(innerPadding),
-                        )
-
-                        DetailPhase.Content -> current?.let { detail ->
-                            AppDetailContent(
-                                current = detail,
-                                isPlaceholder = state.isPlaceholder && state.loading,
-                                actionText = actionText,
-                                actionKind = actionKind ?: AppActionKind.INSTALL,
-                                currentDownloadState = currentDownloadState,
-                                showComments = showComments,
-                                showSameDeveloper = showSameDeveloper,
-                                showPromotions = showPromotions,
-                                contentPadding = contentPadding,
-                                viewModel = viewModel,
-                                uiPlatform = uiPlatform,
-                                saveImage = saveImage,
-                                onOpenDetail = onOpenDetail,
-                                onOpenHistory = onOpenHistory,
-                                hiddenScreenshot = expandedScreenshot,
-                                onExpandScreenshot = { expandedScreenshot = it },
-                                onScreenshotCardPositioned = { url, bounds ->
-                                    if (bounds == null) screenshotCardBounds.remove(url) else screenshotCardBounds[url] = bounds
-                                },
-                                onPlayVideo = { playingVideo = it },
-                                playingVideoUrl = playingVideo?.url,
-                                onVideoCardPositioned = { url, bounds ->
-                                    if (bounds == null) videoCardBounds.remove(url) else videoCardBounds[url] = bounds
-                                },
+                PullToRefreshBox(
+                    isRefreshing = state.loading && !state.isPlaceholder && current != null,
+                    onRefresh = {
+                        viewModel.load(appId, packageName, externalQuery, source, forceRefresh = true)
+                    },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(top = innerPadding.calculateTopPadding()),
+                ) {
+                    Crossfade(
+                        targetState = phase,
+                        modifier = Modifier.fillMaxSize(),
+                        label = "detail",
+                    ) { target ->
+                        when (target) {
+                            DetailPhase.Loading -> LoadingBox(Modifier.fillMaxSize().padding(bottom = innerPadding.calculateBottomPadding()))
+                            DetailPhase.Error -> MarketEmptyState(
+                                title = state.errorMessage,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(bottom = innerPadding.calculateBottomPadding()),
                             )
+
+                            DetailPhase.Content -> current?.let { detail ->
+                                AppDetailContent(
+                                    current = detail,
+                                    isPlaceholder = state.isPlaceholder && state.loading,
+                                    actionText = actionText,
+                                    actionKind = actionKind ?: AppActionKind.INSTALL,
+                                    currentDownloadState = currentDownloadState,
+                                    showComments = showComments,
+                                    showSameDeveloper = showSameDeveloper,
+                                    showPromotions = showPromotions,
+                                    contentPadding = contentPadding,
+                                    viewModel = viewModel,
+                                    uiPlatform = uiPlatform,
+                                    saveImage = saveImage,
+                                    onOpenDetail = onOpenDetail,
+                                    onOpenHistory = onOpenHistory,
+                                    hiddenScreenshot = expandedScreenshot,
+                                    onExpandScreenshot = { expandedScreenshot = it },
+                                    onScreenshotCardPositioned = { url, bounds ->
+                                        if (bounds == null) screenshotCardBounds.remove(url) else screenshotCardBounds[url] = bounds
+                                    },
+                                    onPlayVideo = { playingVideo = it },
+                                    playingVideoUrl = playingVideo?.url,
+                                    onVideoCardPositioned = { url, bounds ->
+                                        if (bounds == null) videoCardBounds.remove(url) else videoCardBounds[url] = bounds
+                                    },
+                                )
+                            }
                         }
                     }
                 }

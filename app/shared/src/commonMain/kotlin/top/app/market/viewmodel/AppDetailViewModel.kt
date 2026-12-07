@@ -78,11 +78,12 @@ class AppDetailViewModel(
         packageName: String,
         externalQuery: String? = null,
         source: AppSource = AppSource.XIAOMI,
+        forceRefresh: Boolean = false,
     ) {
         if (loadJob?.isActive == true) return
-        if (_uiState.value.detail != null && !_uiState.value.isPlaceholder) return
+        if (!forceRefresh && _uiState.value.detail != null && !_uiState.value.isPlaceholder) return
 
-        val prefetched = preloadManager.getPrefetched(source, packageName, appId)
+        val prefetched = if (forceRefresh) null else preloadManager.getPrefetched(source, packageName, appId)
         if (prefetched != null) {
             _uiState.update {
                 it.copy(

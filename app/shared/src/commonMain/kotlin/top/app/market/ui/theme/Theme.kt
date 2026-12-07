@@ -99,14 +99,14 @@ fun AppMarketTheme(
         cardOpacity = clampedOpacity,
         customWallpaperPath = customWallpaperPath,
         navBarColor = if (useDark) {
-            spec.darkGlassBase.copy(alpha = (clampedOpacity + 0.08f).coerceAtMost(0.92f))
+            spec.darkGlassBase.copy(alpha = 1f)
         } else {
-            Color.White.copy(alpha = (clampedOpacity + 0.08f).coerceAtMost(0.92f))
+            Color.White
         },
         navBarBorderColor = if (useDark) {
-            Color.White.copy(alpha = 0.12f)
+            Color.White.copy(alpha = 0.10f)
         } else {
-            Color.White.copy(alpha = 0.85f)
+            Color(0xFFE2E8F0)
         },
     )
 
