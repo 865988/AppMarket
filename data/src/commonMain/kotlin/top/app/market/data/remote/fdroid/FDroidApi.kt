@@ -52,11 +52,16 @@ internal class FDroidApi(
 
         // 截图优先中文版；中文没有截图时回落到英文
         val shotsText = app.zh?.takeIf { it.screenshots.isNotEmpty() } ?: app.en
-        val screenshots = shotsText?.screenshots.orEmpty().map { file ->
-            AppScreenshot(
-                url = "${mirror.repoBaseUrl}/$pkg/${shotsText?.locale}/phoneScreenshots/$file",
-                orientation = ScreenshotOrientation.PORTRAIT,
-            )
+        val locale = shotsText?.locale?.takeIf(::isSafePathSegment)
+        val screenshots = if (locale != null && isSafePathSegment(pkg)) {
+            shotsText.screenshots.filter(::isSafePathSegment).map { file ->
+                AppScreenshot(
+                    url = "${mirror.repoBaseUrl}/$pkg/$locale/phoneScreenshots/$file",
+                    orientation = ScreenshotOrientation.PORTRAIT,
+                )
+            }
+        } else {
+            emptyList()
         }
 
         return AppDetail(
@@ -80,7 +85,7 @@ internal class FDroidApi(
      */
     suspend fun downloadMeta(app: MarketAppInfo, mirror: FDroidMirror = FDroidMirror.Default): DownloadMeta {
         val entry = index.load(mirror).find(app.packageName)
-            ?.takeIf { it.apkName.isNotBlank() }
+            ?.takeIf { it.apkName.isNotBlank() && isSafePathSegment(it.apkName) }
             ?: throw MarketException("F-Droid 未找到该应用的有效版本下载")
 
         return fdroidDownloadMeta(
@@ -140,15 +145,27 @@ internal class FDroidApi(
             apkSize = app.apkSize,
             ratingScore = 0.0,
             changeLog = app.summary,
-            openLink = "https://f-droid.org/en/packages/${app.packageName}/",
+            openLink = if (isSafePathSegment(app.packageName)) "https://f-droid.org/en/packages/${app.packageName}/" else "",
             source = AppSource.FDROID,
         )
 
     private fun iconUrl(app: FDroidIndexApp, mirror: FDroidMirror): String {
-        if (app.icon.isNotBlank()) return "${mirror.repoBaseUrl}/icons-640/${app.icon}"
+        if (app.icon.isNotBlank() && isSafePathSegment(app.icon)) {
+            return "${mirror.repoBaseUrl}/icons-640/${app.icon}"
+        }
         val text = listOfNotNull(app.zh, app.en).firstOrNull { it.icon.isNotBlank() } ?: return ""
+        if (!isSafePathSegment(app.packageName) || !isSafePathSegment(text.locale) || !isSafePathSegment(text.icon)) {
+            return ""
+        }
         return "${mirror.repoBaseUrl}/${app.packageName}/${text.locale}/${text.icon}"
     }
+
+    private fun isSafePathSegment(value: String): Boolean =
+        value.isNotEmpty() &&
+            value != "." &&
+            value != ".." &&
+            !value.contains("..") &&
+            value.none { it == '/' || it == '\\' || it == '?' || it == '#' || it.code < 0x20 }
 
     /** 索引里的描述是简化 HTML（`<b>`、`<ul>` 等），详情页按纯文本展示。 */
     private fun cleanHtml(raw: String): String =

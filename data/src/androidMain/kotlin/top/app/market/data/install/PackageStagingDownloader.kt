@@ -2,7 +2,6 @@ package top.app.market.data.install
 
 import android.content.Context
 import android.content.pm.PackageManager
-import android.os.Build
 import top.app.market.data.install.network.ArtifactSourceReader
 import top.app.market.data.install.storage.ArtifactStagingStore
 import top.app.market.domain.model.install.InstallFailureCode
@@ -54,12 +53,10 @@ internal class PackageStagingDownloader(
         val baseIndex = request.artifacts.indexOfFirst { it.name.equals("base.apk", ignoreCase = true) }
         if (baseIndex < 0) return
         val file = staged.getOrNull(baseIndex)?.takeIf(File::isFile) ?: return
-        val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            context.packageManager.getPackageArchiveInfo(file.path, PackageManager.PackageInfoFlags.of(0L))
-        } else {
-            @Suppress("DEPRECATION")
-            context.packageManager.getPackageArchiveInfo(file.path, 0)
-        } ?: throw InstallPipelineException(
+        val info = context.packageManager.getPackageArchiveInfo(
+            file.path,
+            PackageManager.PackageInfoFlags.of(0L),
+        ) ?: throw InstallPipelineException(
             InstallFailureCode.INTEGRITY,
             "Downloaded base APK cannot be parsed",
         )

@@ -1,4 +1,4 @@
-﻿package top.app.market.data.install.network
+package top.app.market.data.install.network
 
 import top.app.market.data.install.DeltaFallbackBus
 import top.app.market.data.install.InstallPipelineException
@@ -138,52 +138,87 @@ internal class ArtifactSourceReader(
         digest: MessageDigest?,
         onBytes: suspend (Long) -> Unit,
     ): Long = try {
-        http.client.prepareGet(source.url) {
-            source.headers.forEach { (name, value) ->
-                if (!name.equals(HttpHeaders.Host, ignoreCase = true) &&
-                    !name.equals(HttpHeaders.ContentLength, ignoreCase = true) &&
-                    !name.equals(HttpHeaders.Range, ignoreCase = true)
-                ) {
-                    header(name, value)
+        var currentUrl = source.url
+        val initialOrigin = originOf(currentUrl)
+        var redirects = 0
+        var finalBytes = offset
+        while (true) {
+            val sameOrigin = originOf(currentUrl) == initialOrigin
+            var nextRedirect: String? = null
+            http.client.prepareGet(currentUrl) {
+                source.headers.forEach { (name, value) ->
+                    val isSensitive = name.equals(HttpHeaders.Authorization, ignoreCase = true) ||
+                        name.equals(HttpHeaders.Cookie, ignoreCase = true)
+                    if ((!isSensitive || sameOrigin) &&
+                        !name.equals(HttpHeaders.Host, ignoreCase = true) &&
+                        !name.equals(HttpHeaders.ContentLength, ignoreCase = true) &&
+                        !name.equals(HttpHeaders.Range, ignoreCase = true)
+                    ) {
+                        header(name, value)
+                    }
                 }
-            }
-            header(HttpHeaders.AcceptEncoding, "identity")
-            if (offset > 0L) header(HttpHeaders.Range, "bytes=$offset-")
-        }.execute { response ->
-            if (offset > 0L && response.status == HttpStatusCode.RequestedRangeNotSatisfiable) {
-                // 服务器已无更多字节：大小未知视为已完整，否则按过期数据重来
-                if (expectedSize <= 0L) return@execute offset
-                throw StaleStagingException()
-            }
-            if (!response.status.isSuccess()) {
-                throw InstallPipelineException(
-                    InstallFailureCode.NETWORK,
-                    "Package download failed: HTTP ${response.status.value}",
-                )
-            }
-            if (response.request.url.protocol != URLProtocol.HTTPS) {
-                throw InstallPipelineException(InstallFailureCode.NETWORK, "Package redirect left HTTPS")
-            }
-            // 服务器忽略 Range 返回全量：丢弃暂存重下
-            if (offset > 0L && response.status != HttpStatusCode.PartialContent) throw StaleStagingException()
-            target.parentFile?.mkdirs()
-            var transferred = offset
-            FileOutputStream(target, offset > 0L).buffered(IO_BUFFER_SIZE).use { output ->
-                val channel = response.bodyAsChannel()
-                val buffer = ByteArray(IO_BUFFER_SIZE)
-                while (true) {
-                    coroutineContext.ensureActive()
-                    val read = channel.readAvailable(buffer, 0, buffer.size)
-                    if (read < 0) break
-                    if (read == 0) continue
-                    output.write(buffer, 0, read)
-                    digest?.update(buffer, 0, read)
-                    transferred += read
-                    onBytes(transferred)
+                header(HttpHeaders.AcceptEncoding, "identity")
+                if (offset > 0L) header(HttpHeaders.Range, "bytes=$offset-")
+            }.execute { response ->
+                if (response.status.value in REDIRECT_STATUS_CODES) {
+                    val location = response.headers[HttpHeaders.Location]
+                        ?: throw InstallPipelineException(InstallFailureCode.NETWORK, "Redirect missing Location header")
+                    val resolved = java.net.URI(currentUrl).resolve(location).toString()
+                    if (!resolved.startsWith("https://", ignoreCase = true)) {
+                        throw InstallPipelineException(InstallFailureCode.NETWORK, "Package redirect left HTTPS")
+                    }
+                    nextRedirect = resolved
+                    return@execute
                 }
+                if (offset > 0L && response.status == HttpStatusCode.RequestedRangeNotSatisfiable) {
+                    // 服务器已无更多字节：大小未知视为已完整，否则按过期数据重来
+                    if (expectedSize <= 0L) {
+                        finalBytes = offset
+                        return@execute
+                    }
+                    throw StaleStagingException()
+                }
+                if (!response.status.isSuccess()) {
+                    throw InstallPipelineException(
+                        InstallFailureCode.NETWORK,
+                        "Package download failed: HTTP ${response.status.value}",
+                    )
+                }
+                if (response.request.url.protocol != URLProtocol.HTTPS) {
+                    throw InstallPipelineException(InstallFailureCode.NETWORK, "Package redirect left HTTPS")
+                }
+                // 服务器忽略 Range 返回全量：丢弃暂存重下
+                if (offset > 0L && response.status != HttpStatusCode.PartialContent) throw StaleStagingException()
+                target.parentFile?.mkdirs()
+                var transferred = offset
+                FileOutputStream(target, offset > 0L).buffered(IO_BUFFER_SIZE).use { output ->
+                    val channel = response.bodyAsChannel()
+                    val buffer = ByteArray(IO_BUFFER_SIZE)
+                    while (true) {
+                        coroutineContext.ensureActive()
+                        val read = channel.readAvailable(buffer, 0, buffer.size)
+                        if (read < 0) break
+                        if (read == 0) continue
+                        output.write(buffer, 0, read)
+                        digest?.update(buffer, 0, read)
+                        transferred += read
+                        onBytes(transferred)
+                    }
+                }
+                finalBytes = transferred
             }
-            transferred
+            val redirectTarget = nextRedirect
+            if (redirectTarget != null) {
+                redirects += 1
+                if (redirects > MAX_REDIRECTS) {
+                    throw InstallPipelineException(InstallFailureCode.NETWORK, "Too many redirects")
+                }
+                currentUrl = redirectTarget
+                continue
+            }
+            break
         }
+        finalBytes
     } catch (error: InstallPipelineException) {
         throw error
     } catch (error: StaleStagingException) {
@@ -197,6 +232,14 @@ internal class ArtifactSourceReader(
             error,
         )
     }
+
+    private fun originOf(url: String): String? = runCatching {
+        val uri = java.net.URI(url)
+        val scheme = uri.scheme?.lowercase() ?: return@runCatching null
+        val host = uri.host?.lowercase() ?: return@runCatching null
+        val port = if (uri.port > 0) uri.port else if (scheme == "https") 443 else 80
+        "$scheme://$host:$port"
+    }.getOrNull()
 
     /**
      * 增量失败一律降级全量：缺 so、base APK 被 ROM 重打包、协议版本变更在真机上都是常态。
@@ -367,5 +410,7 @@ internal class ArtifactSourceReader(
 
     private companion object {
         const val IO_BUFFER_SIZE = 128 * 1024
+        const val MAX_REDIRECTS = 10
+        val REDIRECT_STATUS_CODES = setOf(301, 302, 303, 307, 308)
     }
 }

@@ -1,4 +1,4 @@
-﻿package top.app.market.patch
+package top.app.market.patch
 
 import java.io.BufferedInputStream
 import java.io.EOFException
@@ -90,15 +90,29 @@ internal object VcdiffPatchEngine {
         val dataLength = checkedInt(reader.varInt("data section length"), "data section length")
         val instructionsLength = checkedInt(reader.varInt("instructions section length"), "instructions section length")
         val addressesLength = checkedInt(reader.varInt("addresses section length"), "addresses section length")
+        val expectedDeltaEnd = checkedAdd(deltaStart, deltaLength, "delta encoding")
+        val sectionsSize = checkedAdd(
+            checkedAdd(dataLength.toLong(), instructionsLength.toLong(), "section lengths"),
+            addressesLength.toLong(),
+            "section lengths",
+        )
+        if (checkedAdd(reader.count, sectionsSize, "delta sections") != expectedDeltaEnd) {
+            throw HDiffPatchException("VCDIFF delta length mismatch: ${reader.count + sectionsSize - deltaStart}/$deltaLength")
+        }
+        if (sectionsSize > MAX_WINDOW_SECTIONS) {
+            throw HDiffPatchException("VCDIFF window sections are too large: $sectionsSize")
+        }
+        val targetStart = output.length()
+        if (checkedAdd(targetStart, targetLength.toLong(), "output size") > MAX_OUTPUT_BYTES) {
+            throw HDiffPatchException("VCDIFF output exceeds maximum allowed size")
+        }
         val data = ByteCursor(reader.bytes(dataLength), "data")
         val instructions = ByteCursor(reader.bytes(instructionsLength), "instructions")
         val addresses = ByteCursor(reader.bytes(addressesLength), "addresses")
-        val expectedDeltaEnd = checkedAdd(deltaStart, deltaLength, "delta encoding")
         if (reader.count != expectedDeltaEnd) {
             throw HDiffPatchException("VCDIFF delta length mismatch: ${reader.count - deltaStart}/$deltaLength")
         }
 
-        val targetStart = output.length()
         val cache = AddressCache()
         var produced = 0
         while (instructions.hasMore()) {
@@ -370,4 +384,6 @@ internal object VcdiffPatchEngine {
     private const val BUFFER_SIZE = 64 * 1024
     private const val MAX_TARGET_WINDOW = 256 * 1024 * 1024
     private const val MAX_DELTA_ENCODING = 512L * 1024L * 1024L
+    private const val MAX_WINDOW_SECTIONS = 64L * 1024L * 1024L
+    private const val MAX_OUTPUT_BYTES = 4L * 1024L * 1024L * 1024L
 }

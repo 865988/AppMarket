@@ -1,4 +1,4 @@
-﻿package top.app.market.patch
+package top.app.market.patch
 
 import java.io.BufferedInputStream
 import java.io.DataInputStream
@@ -35,17 +35,22 @@ internal object OppoDeltaPatchEngine {
                 input.readInt() // Reserved container version/flags.
                 repeat(HEADER_LONG_COUNT) { input.readLong() } // Informational sizes; full APK verification is authoritative.
                 val planCount = checkedCount(input.readInt(), "plan")
+                var totalRecords = planCount
                 repeat(planCount) { planIndex ->
                     val planLength = checkedLength(input.readLong(), "plan length")
                     val planStart = counting.count
-                    val oldRanges = List(checkedCount(input.readInt(), "old range")) {
+                    val oldCount = checkedCount(input.readInt(), "old range")
+                    totalRecords = checkedTotalRecords(totalRecords, oldCount)
+                    val oldRanges = List(oldCount) {
                         TransformRange(
                             type = input.readUnsignedByte(),
                             offset = checkedLength(input.readLong(), "old range offset"),
                             length = checkedLength(input.readLong(), "old range length"),
                         ).also(::validateTransformType)
                     }
-                    val newRanges = List(checkedCount(input.readInt(), "new range")) {
+                    val newCount = checkedCount(input.readInt(), "new range")
+                    totalRecords = checkedTotalRecords(totalRecords, newCount)
+                    val newRanges = List(newCount) {
                         OutputRange(
                             offset = checkedLength(input.readLong(), "new range offset"),
                             length = checkedLength(input.readLong(), "new range length"),
@@ -95,30 +100,35 @@ internal object OppoDeltaPatchEngine {
     }
 
     private fun transformOldApk(oldApk: File, ranges: List<TransformRange>, output: File) {
+        var remainingBudget = MAX_OUTPUT_BYTES
         FileOutputStream(output, false).buffered(BUFFER_SIZE).use { sink ->
             ranges.forEach { range ->
                 requireFileRange(oldApk, range.offset, range.length, "old APK")
-                if (range.type == TYPE_DEFLATE) {
-                    inflateRawRange(oldApk, range, sink)
+                remainingBudget -= if (range.type == TYPE_DEFLATE) {
+                    inflateRawRange(oldApk, range, sink, remainingBudget)
                 } else {
                     RangeInputStream(oldApk, range.offset, range.length).use { source ->
-                        copy(source, sink)
+                        val copied = copy(source, sink, remainingBudget)
                         if (source.remaining != 0L) throw HDiffPatchException("short old APK range")
+                        copied
                     }
                 }
             }
         }
     }
 
-    private fun inflateRawRange(oldApk: File, range: TransformRange, output: OutputStream) {
+    private fun inflateRawRange(oldApk: File, range: TransformRange, output: OutputStream, maxBytes: Long): Long {
         val source = RangeInputStream(oldApk, range.offset, range.length)
         val inflater = Inflater(true)
         try {
-            InflaterInputStream(source, inflater, BUFFER_SIZE).use { inflated -> copy(inflated, output) }
+            val copied = InflaterInputStream(source, inflater, BUFFER_SIZE).use { inflated ->
+                copy(inflated, output, maxBytes)
+            }
             val consumed = range.length - source.remaining - inflater.remaining
             if (!inflater.finished() || consumed != range.length) {
                 throw HDiffPatchException("invalid raw-deflate range in old APK")
             }
+            return copied
         } finally {
             inflater.end()
             source.close()
@@ -129,6 +139,7 @@ internal object OppoDeltaPatchEngine {
         RandomAccessFile(outputFile, "rw").use { output ->
             ranges.forEach { range ->
                 requireFileRange(sourceFile, range.offset, range.length, "delta-friendly output")
+                val maxWritable = MAX_OUTPUT_BYTES - range.outputOffset
                 output.seek(range.outputOffset)
                 RangeInputStream(sourceFile, range.offset, range.length).use { source ->
                     if (range.type == TYPE_DEFLATE) {
@@ -139,12 +150,12 @@ internal object OppoDeltaPatchEngine {
                                 NonClosingRandomAccessOutput(output),
                                 deflater,
                                 BUFFER_SIZE,
-                            ).use { compressed -> copy(source, compressed) }
+                            ).use { compressed -> copy(source, compressed, maxWritable) }
                         } finally {
                             deflater.end()
                         }
                     } else {
-                        copy(source, NonClosingRandomAccessOutput(output))
+                        copy(source, NonClosingRandomAccessOutput(output), maxWritable)
                     }
                     if (source.remaining != 0L) throw HDiffPatchException("short delta-friendly output range")
                 }
@@ -166,12 +177,19 @@ internal object OppoDeltaPatchEngine {
         }
     }
 
-    private fun copy(input: InputStream, output: OutputStream) {
+    private fun copy(input: InputStream, output: OutputStream, maxBytes: Long): Long {
         val buffer = ByteArray(BUFFER_SIZE)
+        var total = 0L
         while (true) {
             val count = input.read(buffer)
-            if (count < 0) return
-            if (count > 0) output.write(buffer, 0, count)
+            if (count < 0) return total
+            if (count > 0) {
+                if (count.toLong() > maxBytes - total) {
+                    throw HDiffPatchException("OFbFv2_1 stream exceeds maximum allowed size")
+                }
+                output.write(buffer, 0, count)
+                total += count
+            }
         }
     }
 
@@ -187,6 +205,11 @@ internal object OppoDeltaPatchEngine {
 
     private fun validateOutputRange(range: OutputRange) {
         if (range.type !in TYPE_COPY..TYPE_DEFLATE) throw HDiffPatchException("unsupported new range type ${range.type}")
+        if (range.outputOffset > MAX_OUTPUT_BYTES || range.length > MAX_OUTPUT_BYTES ||
+            range.outputOffset > MAX_OUTPUT_BYTES - range.length
+        ) {
+            throw HDiffPatchException("OFbFv2_1 output range exceeds maximum allowed size")
+        }
         if (range.type == TYPE_DEFLATE) {
             if (range.level !in 0..9) throw HDiffPatchException("invalid deflate level ${range.level}")
             if (range.strategy !in 0..2) throw HDiffPatchException("invalid deflate strategy ${range.strategy}")
@@ -200,6 +223,13 @@ internal object OppoDeltaPatchEngine {
     private fun checkedCount(value: Int, label: String): Int {
         if (value < 0 || value > MAX_RECORD_COUNT) throw HDiffPatchException("invalid $label count: $value")
         return value
+    }
+
+    private fun checkedTotalRecords(current: Int, added: Int): Int {
+        if (added > MAX_RECORD_COUNT - current) {
+            throw HDiffPatchException("OFbFv2_1 total record count exceeds limit")
+        }
+        return current + added
     }
 
     private fun checkedLength(value: Long, label: String): Long {
@@ -265,4 +295,5 @@ internal object OppoDeltaPatchEngine {
     private const val TYPE_DEFLATE = 1
     private const val BUFFER_SIZE = 32 * 1024
     private const val MAX_RECORD_COUNT = 1_000_000
+    private const val MAX_OUTPUT_BYTES = 4L * 1024L * 1024L * 1024L
 }

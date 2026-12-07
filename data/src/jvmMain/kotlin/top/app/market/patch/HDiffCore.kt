@@ -1,4 +1,4 @@
-﻿package top.app.market.patch
+package top.app.market.patch
 
 // SFPat21& 增量补丁应用；内层 HDIFFSF20 的 packUInt/cover/rle0 语义依据 MIT HDiffPatch。
 
@@ -255,12 +255,14 @@ internal class Reader(private val b: Buf, var i: Int) {
 
     fun varint(): Long {
         var v = 0L
-        while (true) {
+        repeat(10) {
             if (i >= b.size) fail("varint overrun")
             val x = b.u8(i++)
+            if (v > (Long.MAX_VALUE ushr 7)) fail("varint overflow")
             v = (v shl 7) or (x and 0x7F).toLong()
             if (x and 0x80 == 0) return v
         }
+        fail("varint too long")
     }
 
     fun varintTag(tagbit: Int): Long {
@@ -268,12 +270,14 @@ internal class Reader(private val b: Buf, var i: Int) {
         val c = b.u8(i++)
         var v = (c and ((1 shl (7 - tagbit)) - 1)).toLong()
         if (c and (1 shl (7 - tagbit)) != 0) {
-            while (true) {
+            repeat(9) {
                 if (i >= b.size) fail("varint overrun")
                 val x = b.u8(i++)
+                if (v > (Long.MAX_VALUE ushr 7)) fail("varint overflow")
                 v = (v shl 7) or (x and 0x7F).toLong()
-                if (x and 0x80 == 0) break
+                if (x and 0x80 == 0) return v
             }
+            fail("varint too long")
         }
         return v
     }
@@ -303,16 +307,14 @@ internal fun parseContainer(patch: Buf): Header {
     h.limitMemDecoded = r.varint()
     repeat(2) {
         val skip = r.varint()
-        val next = r.i + skip
-        if (next < r.i || next > patch.size) fail("optional block out of range")
-        r.i = next.toInt()
+        if (skip < 0 || skip > patch.size - r.i) fail("optional block out of range")
+        r.i += skip.toInt()
     }
     h.tblUncompressed = r.varint()
     h.tblCompressed = r.varint()
     h.tablePos = r.i
-    val innerPos = h.tablePos + h.tblCompressed
-    if (innerPos > patch.size) fail("table region out of range")
-    h.innerPos = innerPos.toInt()
+    if (h.tblCompressed < 0 || h.tblCompressed > patch.size - h.tablePos) fail("table region out of range")
+    h.innerPos = h.tablePos + h.tblCompressed.toInt()
     return h
 }
 
@@ -767,12 +769,14 @@ internal class Rle0(private val b: Buf, private var i: Int, private val end: Int
 
     private fun u(): Long {
         var v = 0L
-        while (true) {
+        repeat(10) {
             if (i >= end) fail("rle0 overrun")
             val x = data(i++)
+            if (v > (Long.MAX_VALUE ushr 7)) fail("rle0 varint overflow")
             v = (v shl 7) or (x and 0x7F).toLong()
             if (x and 0x80 == 0) return v
         }
+        fail("rle0 varint too long")
     }
 
     fun add(buf: ByteArray, from: Int, until: Int) {
@@ -828,7 +832,10 @@ internal fun applyInner(diff: Buf, old: Buf, coverCount: Long, out: BufSink) {
         val bufCover = r.varint()
         val bufRle = r.varint()
         val base = r.i
-        if (bufCover < 0 || bufRle < 0 || base + bufCover + bufRle > diff.size) fail("step buffers out of range")
+        val avail = diff.size - base
+        if (bufCover < 0 || bufRle < 0 || bufCover > avail || bufRle > avail - bufCover) {
+            fail("step buffers out of range")
+        }
         val coverEnd = base + bufCover.toInt()
         val covers = Buf.wrap(diff.toByteArray(base, coverEnd))
         val rle = Rle0(diff, coverEnd, coverEnd + bufRle.toInt())
@@ -1188,7 +1195,7 @@ object HDiffCore {
         if (!h.compressorZstd) fail("unsupported compressor")
 
         val tblSrc = slice(patch, h.tablePos, h.tblCompressed, "table region out of range")
-        if (h.tblUncompressed > Int.MAX_VALUE) fail("decoded block too large")
+        if (h.tblUncompressed < 0 || h.tblUncompressed > MAX_TABLE_BYTES) fail("decoded block too large")
         val tbl = BufSink(Buf.allocate(h.tblUncompressed.toInt()))
         zstdDecode(zstd, tblSrc, tbl)
         val (ta, tb) = decodeTables(tbl.buf, h.countA, h.countB)
@@ -1292,7 +1299,7 @@ object HDiffCore {
     }
 
     private fun slice(b: Buf, pos: Int, len: Long, msg: String): Buf {
-        if (pos < 0 || len < 0 || pos + len > b.size) fail(msg)
+        if (pos < 0 || len < 0 || pos > b.size || len > b.size - pos) fail(msg)
         return b.slice(pos, pos + len.toInt())
     }
 
@@ -1302,4 +1309,5 @@ object HDiffCore {
     }
 
     private const val PARALLEL_MIN_CHUNK = 8L shl 20
+    private const val MAX_TABLE_BYTES = 64L shl 20
 }

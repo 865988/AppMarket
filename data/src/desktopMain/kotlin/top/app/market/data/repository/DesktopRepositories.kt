@@ -83,7 +83,11 @@ class DesktopInstalledApkHashRepositoryImpl : InstalledApkHashRepository {
 }
 
 private fun openInBrowser(url: String) {
+    val uri = URI(url)
+    require(uri.scheme?.lowercase() in setOf("http", "https")) {
+        "Unsupported browser URI scheme: ${uri.scheme}"
+    }
     if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
-        Desktop.getDesktop().browse(URI(url))
+        Desktop.getDesktop().browse(uri)
     }
 }

@@ -1,4 +1,4 @@
-﻿package top.app.market.patch
+package top.app.market.patch
 
 // 纯 Kotlin zstd 解压（RFC 8878 子集：仅解码、无外部字典），覆盖补丁容器所需全部特性。
 
@@ -347,7 +347,9 @@ private class ZstdFrameDecoder(private val src: Buf, private val out: BufSink) {
             if (magic.toLong() and 0xFFFFFFF0L == 0x184D2A50L) {
                 val skip = le32(src, i)
                 if (skip < 0) zfail("bad skippable frame")
-                i += 4 + skip
+                val next = i.toLong() + 4L + skip.toLong()
+                if (next > src.size) zfail("bad skippable frame")
+                i = next.toInt()
                 continue
             }
             if (magic != 0xFD2FB528.toInt()) zfail("bad magic")

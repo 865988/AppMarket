@@ -1,4 +1,4 @@
-﻿package top.app.market.data.repository
+package top.app.market.data.repository
 
 import top.app.market.data.platform.debugLog
 import top.app.market.domain.model.download.DownloadMeta
@@ -34,6 +34,7 @@ internal class DesktopPackageDownloader(
     private val root: Path = Path.of(System.getProperty("user.home"), "Downloads", "AppMarket"),
     private val requireHttps: Boolean = true,
 ) {
+    private val downloadHttp: HttpClient = http.config { followRedirects = false }
     /** 丢弃 [packageName] 的全部暂存数据（任务被删除时调用，不必等 14 天的过期清理）。 */
     fun discardStaging(packageName: String) {
         runCatching {
@@ -150,55 +151,83 @@ internal class DesktopPackageDownloader(
         }
         if (part.size <= 0L || transferred < part.size) {
             val resumeFrom = transferred
-            http.prepareGet(part.url) {
-                headers.forEach { (name, value) ->
-                    if (!name.equals(HttpHeaders.Host, ignoreCase = true) &&
-                        !name.equals(HttpHeaders.ContentLength, ignoreCase = true) &&
-                        !name.equals(HttpHeaders.AcceptEncoding, ignoreCase = true) &&
-                        !name.equals(HttpHeaders.Range, ignoreCase = true)
-                    ) {
-                        header(name, value)
+            var currentUrl = part.url
+            val initialOrigin = desktopOriginOf(currentUrl)
+            var redirects = 0
+            while (true) {
+                val sameOrigin = desktopOriginOf(currentUrl) == initialOrigin
+                var nextRedirect: String? = null
+                downloadHttp.prepareGet(currentUrl) {
+                    headers.forEach { (name, value) ->
+                        val isSensitive = name.equals(HttpHeaders.Authorization, ignoreCase = true) ||
+                            name.equals(HttpHeaders.Cookie, ignoreCase = true)
+                        if ((!isSensitive || sameOrigin) &&
+                            !name.equals(HttpHeaders.Host, ignoreCase = true) &&
+                            !name.equals(HttpHeaders.ContentLength, ignoreCase = true) &&
+                            !name.equals(HttpHeaders.AcceptEncoding, ignoreCase = true) &&
+                            !name.equals(HttpHeaders.Range, ignoreCase = true)
+                        ) {
+                            header(name, value)
+                        }
+                    }
+                    header(HttpHeaders.AcceptEncoding, "identity")
+                    if (resumeFrom > 0L) header(HttpHeaders.Range, "bytes=$resumeFrom-")
+                    timeout {
+                        requestTimeoutMillis = HttpTimeoutConfig.INFINITE_TIMEOUT_MS
+                        socketTimeoutMillis = DOWNLOAD_SOCKET_TIMEOUT_MILLIS
+                    }
+                }.execute { response ->
+                    if (response.status.value in REDIRECT_STATUS_CODES) {
+                        val location = response.headers[HttpHeaders.Location]
+                            ?: error("Redirect missing Location header")
+                        val resolved = java.net.URI(currentUrl).resolve(location).toString()
+                        check(!requireHttps || resolved.startsWith("https://", ignoreCase = true)) {
+                            "Package redirect left HTTPS"
+                        }
+                        nextRedirect = resolved
+                        return@execute
+                    }
+                    if (resumeFrom > 0L && response.status == HttpStatusCode.RequestedRangeNotSatisfiable) {
+                        // 服务器已无更多字节：大小未知视为已完整，否则按过期数据重来
+                        if (part.size > 0L) throw StaleStagingException("range not satisfiable at $resumeFrom")
+                        return@execute
+                    }
+                    check(response.status.isSuccess()) {
+                        "Package download failed: HTTP ${response.status.value}"
+                    }
+                    check(!requireHttps || response.request.url.protocol == URLProtocol.HTTPS) {
+                        "Package redirect left HTTPS"
+                    }
+                    // 服务器忽略 Range 返回全量：丢弃暂存重下
+                    if (resumeFrom > 0L && response.status != HttpStatusCode.PartialContent) {
+                        throw StaleStagingException("server ignored Range at $resumeFrom (HTTP ${response.status.value})")
+                    }
+                    val options = if (resumeFrom > 0L) {
+                        arrayOf(StandardOpenOption.WRITE, StandardOpenOption.APPEND)
+                    } else {
+                        arrayOf(StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)
+                    }
+                    Files.newOutputStream(staging, *options).buffered(IO_BUFFER_SIZE).use { output ->
+                        val channel = response.bodyAsChannel()
+                        val buffer = ByteArray(IO_BUFFER_SIZE)
+                        while (true) {
+                            coroutineContext.ensureActive()
+                            val read = channel.readAvailable(buffer, 0, buffer.size)
+                            if (read < 0) break
+                            if (read == 0) continue
+                            output.write(buffer, 0, read)
+                            consume(buffer, read)
+                        }
                     }
                 }
-                header(HttpHeaders.AcceptEncoding, "identity")
-                if (resumeFrom > 0L) header(HttpHeaders.Range, "bytes=$resumeFrom-")
-                timeout {
-                    requestTimeoutMillis = HttpTimeoutConfig.INFINITE_TIMEOUT_MS
-                    socketTimeoutMillis = DOWNLOAD_SOCKET_TIMEOUT_MILLIS
+                val redirectTarget = nextRedirect
+                if (redirectTarget != null) {
+                    redirects += 1
+                    check(redirects <= MAX_REDIRECTS) { "Too many redirects" }
+                    currentUrl = redirectTarget
+                    continue
                 }
-            }.execute { response ->
-                if (resumeFrom > 0L && response.status == HttpStatusCode.RequestedRangeNotSatisfiable) {
-                    // 服务器已无更多字节：大小未知视为已完整，否则按过期数据重来
-                    if (part.size > 0L) throw StaleStagingException("range not satisfiable at $resumeFrom")
-                    return@execute
-                }
-                check(response.status.isSuccess()) {
-                    "Package download failed: HTTP ${response.status.value}"
-                }
-                check(!requireHttps || response.request.url.protocol == URLProtocol.HTTPS) {
-                    "Package redirect left HTTPS"
-                }
-                // 服务器忽略 Range 返回全量：丢弃暂存重下
-                if (resumeFrom > 0L && response.status != HttpStatusCode.PartialContent) {
-                    throw StaleStagingException("server ignored Range at $resumeFrom (HTTP ${response.status.value})")
-                }
-                val options = if (resumeFrom > 0L) {
-                    arrayOf(StandardOpenOption.WRITE, StandardOpenOption.APPEND)
-                } else {
-                    arrayOf(StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)
-                }
-                Files.newOutputStream(staging, *options).buffered(IO_BUFFER_SIZE).use { output ->
-                    val channel = response.bodyAsChannel()
-                    val buffer = ByteArray(IO_BUFFER_SIZE)
-                    while (true) {
-                        coroutineContext.ensureActive()
-                        val read = channel.readAvailable(buffer, 0, buffer.size)
-                        if (read < 0) break
-                        if (read == 0) continue
-                        output.write(buffer, 0, read)
-                        consume(buffer, read)
-                    }
-                }
+                break
             }
         }
         if (part.size > 0L && transferred != part.size) {
@@ -343,9 +372,19 @@ private fun digestMatches(digest: MessageDigest, checksum: String): Boolean =
     digest.digest().joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) } ==
             checksum.trim().lowercase()
 
+private fun desktopOriginOf(url: String): String? = runCatching {
+    val uri = java.net.URI(url)
+    val scheme = uri.scheme?.lowercase() ?: return@runCatching null
+    val host = uri.host?.lowercase() ?: return@runCatching null
+    val port = if (uri.port > 0) uri.port else if (scheme == "https") 443 else 80
+    "$scheme://$host:$port"
+}.getOrNull()
+
 private const val APK_SIGNATURE_SIZE = 2
 private const val IO_BUFFER_SIZE = 128 * 1024
 private const val DOWNLOAD_SOCKET_TIMEOUT_MILLIS = 60_000L
 private const val MAX_FILE_NAME_LENGTH = 120
 private const val STAGING_ROOT = ".staging"
 private const val STAGING_RETENTION_MILLIS = 14L * 24 * 60 * 60 * 1000
+private const val MAX_REDIRECTS = 10
+private val REDIRECT_STATUS_CODES = setOf(301, 302, 303, 307, 308)

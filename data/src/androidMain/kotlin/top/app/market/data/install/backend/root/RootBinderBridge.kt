@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Binder
-import android.os.Build
 import android.os.IBinder
 import android.os.IInterface
 import android.os.Parcel
@@ -37,12 +36,7 @@ internal class RootBinderBridge(
             }
         }
         val filter = IntentFilter(ACTION_ROOT_BRIDGE_READY)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
-        } else {
-            @Suppress("UnspecifiedRegisterReceiverFlag")
-            context.registerReceiver(receiver, filter)
-        }
+        context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
 
         var process: Process? = null
         try {
@@ -80,6 +74,7 @@ internal class RootBinderBridge(
             RootBridgeMain::class.java.name,
             context.packageName,
             token,
+            android.os.Process.myUid().toString(),
         ).joinToString(" ") { shellQuote(it) }
         return ProcessBuilder("su", "-c", command)
             .redirectErrorStream(true)

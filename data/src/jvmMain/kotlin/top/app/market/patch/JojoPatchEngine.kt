@@ -1,4 +1,4 @@
-﻿package top.app.market.patch
+package top.app.market.patch
 
 import java.io.File
 import java.io.InputStream
@@ -18,7 +18,14 @@ internal object JojoPatchEngine {
                 RandomAccessFile(oldFile, "r").use { old ->
                     outputFile.outputStream().buffered(BUFFER_SIZE).use { output ->
                         var cursor = 0L
+                        var written = 0L
                         val buffer = ByteArray(BUFFER_SIZE)
+                        fun accountOutput(count: Long) {
+                            if (count < 0L || written > MAX_OUTPUT_BYTES - count) {
+                                fail("JojoDiff output exceeds maximum allowed size")
+                            }
+                            written += count
+                        }
                         fun move(offset: Long) {
                             if (offset < -cursor || offset > old.length() - cursor) {
                                 fail("JojoDiff base range out of bounds")
@@ -31,6 +38,7 @@ internal object JojoPatchEngine {
                                 if (byte < 0) return
                                 if (byte != ESC) {
                                     if (advanceSource) move(1)
+                                    accountOutput(1)
                                     output.write(byte)
                                     continue
                                 }
@@ -41,6 +49,7 @@ internal object JojoPatchEngine {
                                     return
                                 }
                                 if (advanceSource) move(if (escaped == ESC) 1 else 2)
+                                accountOutput(if (escaped == ESC) 1 else 2)
                                 output.write(ESC)
                                 if (escaped != ESC) output.write(escaped)
                             }
@@ -62,6 +71,7 @@ internal object JojoPatchEngine {
                                 BKT -> move(-length(patch))
                                 EQL -> {
                                     var remaining = length(patch)
+                                    accountOutput(remaining)
                                     old.seek(cursor)
                                     move(remaining)
                                     while (remaining > 0L) {
@@ -115,4 +125,5 @@ internal object JojoPatchEngine {
     private const val DEL = 0xa4
     private const val EQL = 0xa3
     private const val BKT = 0xa2
+    private const val MAX_OUTPUT_BYTES = 4L * 1024L * 1024L * 1024L
 }
