@@ -119,8 +119,21 @@ jobs:
           if [[ "$GITHUB_REF" != refs/tags/* ]]; then
             TAG="v${VERSION}"
           fi
+          COMMIT_MSG=$(git log -1 --pretty=%B)
+          APK_NAME=$(basename "$APK_FILE")
+          APK_SHA256=$(sha256sum "$APK_FILE" | awk '{ print $1 }')
+          RELEASE_NOTES=$(cat <<EOF
+          ### 更新内容
+          ${COMMIT_MSG}
+
+          ### 安装包信息
+          - 文件：\`${APK_NAME}\`
+          - SHA256：\`${APK_SHA256}\`
+          EOF
+          )
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$APK_FILE" --clobber
+            gh release edit "$TAG" --title "$TAG" --notes "$RELEASE_NOTES" --latest
           else
-            gh release create "$TAG" "$APK_FILE" --title "$TAG" --generate-notes
+            gh release create "$TAG" "$APK_FILE" --target "$GITHUB_SHA" --title "$TAG" --notes "$RELEASE_NOTES" --latest
           fi
