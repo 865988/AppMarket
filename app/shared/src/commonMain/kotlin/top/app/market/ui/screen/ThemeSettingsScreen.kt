@@ -22,13 +22,17 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -92,6 +96,7 @@ import top.app.market.resources.theme_tab_games_summary
 import top.app.market.resources.theme_tab_search_summary
 import top.app.market.resources.theme_tab_today_summary
 import top.app.market.resources.theme_tab_updates_summary
+import top.app.market.resources.nav_settings
 import top.app.market.ui.component.GlassCard
 import top.app.market.ui.component.GlassChip
 import top.app.market.ui.component.GlassDivider
@@ -109,7 +114,8 @@ import top.app.market.viewmodel.ThemeSettingsViewModel
 private data class NavigationTabOption(
     val key: String,
     val titleRes: StringResource,
-    val summaryRes: StringResource,
+    val summaryRes: StringResource?,
+    val permanent: Boolean = false,
 )
 
 @Composable
@@ -137,6 +143,7 @@ fun ThemeSettingsScreen(
         onEnableNavigationBadge = viewModel::setEnableNavigationBadge,
         onEnablePredictiveBack = viewModel::setEnablePredictiveBack,
         onTabEnabled = viewModel::setTabEnabled,
+        onMoveTab = viewModel::moveTab,
         predictiveBackSupported = isPredictiveBackSupported(),
         appManagementSupported = uiPlatform.packageInstallationSupported,
         modifier = modifier,
@@ -157,6 +164,7 @@ private fun ThemeSettingsContent(
     onEnableNavigationBadge: (Boolean) -> Unit,
     onEnablePredictiveBack: (Boolean) -> Unit,
     onTabEnabled: (String, Boolean) -> Unit,
+    onMoveTab: (String, Int) -> Unit,
     predictiveBackSupported: Boolean,
     appManagementSupported: Boolean,
     modifier: Modifier = Modifier,
@@ -168,15 +176,22 @@ private fun ThemeSettingsContent(
     var opacitySlider by remember(state.glassCardOpacity) { mutableFloatStateOf(state.glassCardOpacity) }
     var scaleSlider by remember(state.pageScale) { mutableFloatStateOf(state.pageScale) }
 
-    val tabOptions = remember(appManagementSupported) {
-        buildList {
-            add(NavigationTabOption("today", Res.string.nav_today, Res.string.theme_tab_today_summary))
-            add(NavigationTabOption("games", Res.string.nav_games, Res.string.theme_tab_games_summary))
-            add(NavigationTabOption("apps", Res.string.nav_apps, Res.string.theme_tab_apps_summary))
+    val tabOptionMap = remember(appManagementSupported) {
+        buildMap {
             if (appManagementSupported) {
-                add(NavigationTabOption("updates", Res.string.nav_updates, Res.string.theme_tab_updates_summary))
+                put("updates", NavigationTabOption("updates", Res.string.nav_updates, Res.string.theme_tab_updates_summary, permanent = true))
             }
-            add(NavigationTabOption("search", Res.string.nav_search, Res.string.theme_tab_search_summary))
+            put("search", NavigationTabOption("search", Res.string.nav_search, Res.string.theme_tab_search_summary, permanent = true))
+            put("today", NavigationTabOption("today", Res.string.nav_today, Res.string.theme_tab_today_summary, permanent = false))
+            put("games", NavigationTabOption("games", Res.string.nav_games, Res.string.theme_tab_games_summary, permanent = false))
+            put("apps", NavigationTabOption("apps", Res.string.nav_apps, Res.string.theme_tab_apps_summary, permanent = false))
+            put("settings", NavigationTabOption("settings", Res.string.nav_settings, null, permanent = true))
+        }
+    }
+    val orderedTabOptions = remember(tabOptionMap, state.tabOrder) {
+        buildList {
+            state.tabOrder.forEach { key -> tabOptionMap[key]?.let(::add) }
+            tabOptionMap.values.forEach { opt -> if (opt !in this) add(opt) }
         }
     }
 
@@ -370,17 +385,79 @@ private fun ThemeSettingsContent(
 
             item(key = "navigation-tabs-card") {
                 GlassCard(modifier = Modifier.fillMaxWidth()) {
-                    tabOptions.forEachIndexed { index, option ->
+                    orderedTabOptions.forEachIndexed { index, option ->
                         if (index > 0) GlassDivider()
-                        val isChecked = option.key in state.enabledTabs
-                        val canToggleOff = state.enabledTabs.size > 1 || !isChecked
-                        GlassSwitchRow(
-                            title = stringResource(option.titleRes),
-                            summary = stringResource(option.summaryRes),
-                            checked = isChecked,
-                            enabled = canToggleOff,
-                            onCheckedChange = { onTabEnabled(option.key, it) },
-                        )
+                        val isChecked = option.permanent || option.key in state.enabledTabs
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(option.titleRes),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                val subtitle = if (option.permanent) {
+                                    "常驻页面，可上下调整排序"
+                                } else {
+                                    option.summaryRes?.let { stringResource(it) }.orEmpty()
+                                }
+                                if (subtitle.isNotBlank()) {
+                                    Text(
+                                        text = subtitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                            IconButton(
+                                onClick = { onMoveTab(option.key, -1) },
+                                enabled = index > 0,
+                                modifier = Modifier.size(34.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ArrowUpward,
+                                    contentDescription = "上移",
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                            IconButton(
+                                onClick = { onMoveTab(option.key, 1) },
+                                enabled = index < orderedTabOptions.lastIndex,
+                                modifier = Modifier.size(34.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ArrowDownward,
+                                    contentDescription = "下移",
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                            if (option.permanent) {
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+                                ) {
+                                    Text(
+                                        text = "常驻",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    )
+                                }
+                            } else {
+                                Switch(
+                                    checked = isChecked,
+                                    onCheckedChange = { onTabEnabled(option.key, it) },
+                                )
+                            }
+                        }
                     }
                 }
             }

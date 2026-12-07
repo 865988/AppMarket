@@ -8,6 +8,7 @@ import top.app.market.data.platform.debugLog
 import top.app.market.domain.model.install.InstallArtifact
 import top.app.market.domain.model.install.InstallFailureCode
 import top.app.market.domain.model.install.InstallSource
+import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.header
 import io.ktor.client.request.prepareGet
 import io.ktor.client.statement.bodyAsChannel
@@ -18,16 +19,27 @@ import io.ktor.http.URLProtocol
 import io.ktor.http.isSuccess
 import io.ktor.utils.io.readAvailable
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.OutputStream
+import java.io.RandomAccessFile
 import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.coroutineContext
 
 /** 暂存数据与远端不一致（Range 被拒 / 校验失败），需要清空重下。 */
 private class StaleStagingException : Exception()
+
+/** 分片并发下载不可用或被限流，无感回退单连接下载。 */
+private class ParallelFallbackException(message: String) : Exception(message)
 
 internal class ArtifactSourceReader(
     private val http: InstallHttpClient,
@@ -102,7 +114,7 @@ internal class ArtifactSourceReader(
         }
     }
 
-    /** 全新下载用滚动摘要；续传改为完成后整文件校验一次，避免恢复前先重放已下载的几百 MB。 */
+    /** 全新大文件优先走 4 线程 Range 分片并发（完成后整文件校验）；小文件与续传走单连接。 */
     private suspend fun stageRemoteAttempt(
         source: InstallSource.Remote,
         target: File,
@@ -113,11 +125,33 @@ internal class ArtifactSourceReader(
         if (expectedSize in 1..<target.length()) throw StaleStagingException()
         val existing = target.takeIf { it.isFile }?.length() ?: 0L
         val verifiesChecksum = checksum.isNotBlank()
-        val rollingDigest = checksum.takeIf { verifiesChecksum && existing == 0L }?.let(::messageDigest)
         var transferred = existing
         if (existing > 0L) onBytes(existing)
+
+        var rollingDigest: MessageDigest? = null
         if (expectedSize <= 0L || transferred < expectedSize) {
-            transferred = fetchRemote(source, target, transferred, expectedSize, rollingDigest, onBytes)
+            val useParallel = existing == 0L && expectedSize >= PARALLEL_MIN_SIZE_BYTES
+            if (useParallel) {
+                val parallelResult = try {
+                    fetchRemoteParallel(source, target, expectedSize, onBytes)
+                } catch (fallback: ParallelFallbackException) {
+                    debugLog("ArtifactDownload") {
+                        "Parallel download fallback to single stream for ${target.name}: ${fallback.message}"
+                    }
+                    target.delete()
+                    onBytes(0L)
+                    null
+                }
+                if (parallelResult != null) {
+                    transferred = parallelResult
+                } else {
+                    rollingDigest = checksum.takeIf { verifiesChecksum }?.let(::messageDigest)
+                    transferred = fetchRemoteSingle(source, target, 0L, expectedSize, rollingDigest, onBytes)
+                }
+            } else {
+                rollingDigest = checksum.takeIf { verifiesChecksum && existing == 0L }?.let(::messageDigest)
+                transferred = fetchRemoteSingle(source, target, transferred, expectedSize, rollingDigest, onBytes)
+            }
         }
         if (expectedSize > 0L && transferred != expectedSize) {
             throw InstallPipelineException(
@@ -130,7 +164,187 @@ internal class ArtifactSourceReader(
         if (!digestMatches(digest, checksum)) throw StaleStagingException()
     }
 
-    private suspend fun fetchRemote(
+    /**
+     * 温和 4 线程 HTTP Range 分片并发下载：
+     * - 先用 `Range: bytes=0-0` 探测最终 HTTPS 地址与 Range 支持；
+     * - 不支持 206 或任一片段触发 403/429/503 时立即抛出 [ParallelFallbackException]，由上层无感退回单连接。
+     */
+    private suspend fun fetchRemoteParallel(
+        source: InstallSource.Remote,
+        target: File,
+        expectedSize: Long,
+        onBytes: suspend (Long) -> Unit,
+    ): Long {
+        val initialOrigin = originOf(source.url)
+        val resolved = resolveParallelTarget(source, initialOrigin, expectedSize)
+        val totalSize = resolved.totalSize
+        target.parentFile?.mkdirs()
+        RandomAccessFile(target, "rw").use { raf ->
+            raf.setLength(totalSize)
+        }
+
+        val chunkCount = PARALLEL_CONNECTIONS
+        val chunkSize = (totalSize + chunkCount - 1L) / chunkCount
+        val totalTransferred = AtomicLong(0L)
+        val lastReported = AtomicLong(0L)
+        val reportMutex = Mutex()
+        val sameOrigin = originOf(resolved.finalUrl) == initialOrigin
+
+        try {
+            coroutineScope {
+                val jobs = (0 until chunkCount).mapNotNull { chunkIndex ->
+                    val start = chunkIndex * chunkSize
+                    if (start >= totalSize) return@mapNotNull null
+                    val end = minOf(totalSize - 1L, start + chunkSize - 1L)
+                    async(Dispatchers.IO) {
+                        downloadChunk(
+                            url = resolved.finalUrl,
+                            headers = source.headers,
+                            sameOrigin = sameOrigin,
+                            target = target,
+                            start = start,
+                            end = end,
+                            totalTransferred = totalTransferred,
+                            lastReported = lastReported,
+                            reportMutex = reportMutex,
+                            onBytes = onBytes,
+                        )
+                    }
+                }
+                jobs.awaitAll()
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: ParallelFallbackException) {
+            throw error
+        } catch (error: Throwable) {
+            throw ParallelFallbackException(error.message ?: "Chunk download error")
+        }
+
+        val finalBytes = totalTransferred.get()
+        onBytes(finalBytes)
+        return finalBytes
+    }
+
+    private data class ResolvedParallelTarget(
+        val finalUrl: String,
+        val totalSize: Long,
+    )
+
+    private suspend fun resolveParallelTarget(
+        source: InstallSource.Remote,
+        initialOrigin: String?,
+        expectedSize: Long,
+    ): ResolvedParallelTarget {
+        var currentUrl = source.url
+        var redirects = 0
+        while (true) {
+            val sameOrigin = originOf(currentUrl) == initialOrigin
+            var nextRedirect: String? = null
+            var resolvedTotal = -1L
+            try {
+                http.client.prepareGet(currentUrl) {
+                    applySafeHeaders(source.headers, sameOrigin)
+                    header(HttpHeaders.AcceptEncoding, "identity")
+                    header(HttpHeaders.Range, "bytes=0-0")
+                }.execute { response ->
+                    if (response.status.value in REDIRECT_STATUS_CODES) {
+                        val location = response.headers[HttpHeaders.Location]
+                            ?: throw ParallelFallbackException("Redirect missing Location")
+                        val resolved = java.net.URI(currentUrl).resolve(location).toString()
+                        if (!resolved.startsWith("https://", ignoreCase = true)) {
+                            throw InstallPipelineException(InstallFailureCode.NETWORK, "Package redirect left HTTPS")
+                        }
+                        nextRedirect = resolved
+                        return@execute
+                    }
+                    if (response.request.url.protocol != URLProtocol.HTTPS) {
+                        throw InstallPipelineException(InstallFailureCode.NETWORK, "Package redirect left HTTPS")
+                    }
+                    if (response.status != HttpStatusCode.PartialContent) {
+                        throw ParallelFallbackException("Server returned HTTP ${response.status.value} for Range probe")
+                    }
+                    val contentRange = response.headers[HttpHeaders.ContentRange].orEmpty()
+                    val parsedTotal = contentRange.substringAfter('/', "").trim().toLongOrNull() ?: -1L
+                    if (parsedTotal <= 0L || (expectedSize > 0L && parsedTotal != expectedSize)) {
+                        throw ParallelFallbackException("Unexpected Content-Range: $contentRange")
+                    }
+                    resolvedTotal = parsedTotal
+                }
+            } catch (error: InstallPipelineException) {
+                throw error
+            } catch (error: ParallelFallbackException) {
+                throw error
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Throwable) {
+                throw ParallelFallbackException(error.message ?: "Range probe failed")
+            }
+
+            val redirectTarget = nextRedirect
+            if (redirectTarget != null) {
+                redirects += 1
+                if (redirects > MAX_REDIRECTS) {
+                    throw InstallPipelineException(InstallFailureCode.NETWORK, "Too many redirects")
+                }
+                currentUrl = redirectTarget
+                continue
+            }
+            return ResolvedParallelTarget(currentUrl, resolvedTotal)
+        }
+    }
+
+    private suspend fun downloadChunk(
+        url: String,
+        headers: Map<String, String>,
+        sameOrigin: Boolean,
+        target: File,
+        start: Long,
+        end: Long,
+        totalTransferred: AtomicLong,
+        lastReported: AtomicLong,
+        reportMutex: Mutex,
+        onBytes: suspend (Long) -> Unit,
+    ) {
+        val expectedLength = end - start + 1L
+        http.client.prepareGet(url) {
+            applySafeHeaders(headers, sameOrigin)
+            header(HttpHeaders.AcceptEncoding, "identity")
+            header(HttpHeaders.Range, "bytes=$start-$end")
+        }.execute { response ->
+            if (response.status != HttpStatusCode.PartialContent) {
+                throw ParallelFallbackException("Chunk HTTP ${response.status.value}")
+            }
+            if (response.request.url.protocol != URLProtocol.HTTPS) {
+                throw InstallPipelineException(InstallFailureCode.NETWORK, "Package redirect left HTTPS")
+            }
+            RandomAccessFile(target, "rw").use { raf ->
+                raf.seek(start)
+                val channel = response.bodyAsChannel()
+                val buffer = ByteArray(IO_BUFFER_SIZE)
+                var chunkRead = 0L
+                while (chunkRead < expectedLength) {
+                    coroutineContext.ensureActive()
+                    val toRead = minOf(buffer.size.toLong(), expectedLength - chunkRead).toInt()
+                    val read = channel.readAvailable(buffer, 0, toRead)
+                    if (read < 0) break
+                    if (read == 0) continue
+                    raf.write(buffer, 0, read)
+                    chunkRead += read
+                    val now = totalTransferred.addAndGet(read.toLong())
+                    val prev = lastReported.get()
+                    if (now - prev >= PROGRESS_REPORT_STEP_BYTES && lastReported.compareAndSet(prev, now)) {
+                        reportMutex.withLock { onBytes(totalTransferred.get()) }
+                    }
+                }
+                if (chunkRead != expectedLength) {
+                    throw ParallelFallbackException("Incomplete chunk: $chunkRead/$expectedLength")
+                }
+            }
+        }
+    }
+
+    private suspend fun fetchRemoteSingle(
         source: InstallSource.Remote,
         target: File,
         offset: Long,
@@ -146,17 +360,7 @@ internal class ArtifactSourceReader(
             val sameOrigin = originOf(currentUrl) == initialOrigin
             var nextRedirect: String? = null
             http.client.prepareGet(currentUrl) {
-                source.headers.forEach { (name, value) ->
-                    val isSensitive = name.equals(HttpHeaders.Authorization, ignoreCase = true) ||
-                        name.equals(HttpHeaders.Cookie, ignoreCase = true)
-                    if ((!isSensitive || sameOrigin) &&
-                        !name.equals(HttpHeaders.Host, ignoreCase = true) &&
-                        !name.equals(HttpHeaders.ContentLength, ignoreCase = true) &&
-                        !name.equals(HttpHeaders.Range, ignoreCase = true)
-                    ) {
-                        header(name, value)
-                    }
-                }
+                applySafeHeaders(source.headers, sameOrigin)
                 header(HttpHeaders.AcceptEncoding, "identity")
                 if (offset > 0L) header(HttpHeaders.Range, "bytes=$offset-")
             }.execute { response ->
@@ -191,6 +395,7 @@ internal class ArtifactSourceReader(
                 if (offset > 0L && response.status != HttpStatusCode.PartialContent) throw StaleStagingException()
                 target.parentFile?.mkdirs()
                 var transferred = offset
+                var lastReported = offset
                 FileOutputStream(target, offset > 0L).buffered(IO_BUFFER_SIZE).use { output ->
                     val channel = response.bodyAsChannel()
                     val buffer = ByteArray(IO_BUFFER_SIZE)
@@ -202,9 +407,13 @@ internal class ArtifactSourceReader(
                         output.write(buffer, 0, read)
                         digest?.update(buffer, 0, read)
                         transferred += read
-                        onBytes(transferred)
+                        if (transferred - lastReported >= PROGRESS_REPORT_STEP_BYTES) {
+                            lastReported = transferred
+                            onBytes(transferred)
+                        }
                     }
                 }
+                if (transferred != lastReported) onBytes(transferred)
                 finalBytes = transferred
             }
             val redirectTarget = nextRedirect
@@ -231,6 +440,20 @@ internal class ArtifactSourceReader(
             error.message ?: "Package download failed",
             error,
         )
+    }
+
+    private fun HttpRequestBuilder.applySafeHeaders(headers: Map<String, String>, sameOrigin: Boolean) {
+        headers.forEach { (name, value) ->
+            val isSensitive = name.equals(HttpHeaders.Authorization, ignoreCase = true) ||
+                name.equals(HttpHeaders.Cookie, ignoreCase = true)
+            if ((!isSensitive || sameOrigin) &&
+                !name.equals(HttpHeaders.Host, ignoreCase = true) &&
+                !name.equals(HttpHeaders.ContentLength, ignoreCase = true) &&
+                !name.equals(HttpHeaders.Range, ignoreCase = true)
+            ) {
+                header(name, value)
+            }
+        }
     }
 
     private fun originOf(url: String): String? = runCatching {
@@ -409,7 +632,10 @@ internal class ArtifactSourceReader(
     )
 
     private companion object {
-        const val IO_BUFFER_SIZE = 128 * 1024
+        const val IO_BUFFER_SIZE = 256 * 1024
+        const val PROGRESS_REPORT_STEP_BYTES = 256L * 1024L
+        const val PARALLEL_MIN_SIZE_BYTES = 10L * 1024L * 1024L
+        const val PARALLEL_CONNECTIONS = 4
         const val MAX_REDIRECTS = 10
         val REDIRECT_STATUS_CODES = setOf(301, 302, 303, 307, 308)
     }

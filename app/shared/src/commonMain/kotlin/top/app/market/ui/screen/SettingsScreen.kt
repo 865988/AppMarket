@@ -210,10 +210,10 @@ fun SettingsTab(
     )
     val homePageOptions = remember(enabledTabs) {
         buildList {
+            add(HomePage.UPDATES)
+            add(HomePage.SEARCH)
             if ("today" in enabledTabs) add(HomePage.TODAY)
-            if ("updates" in enabledTabs) add(HomePage.UPDATES)
-            if ("search" in enabledTabs) add(HomePage.SEARCH)
-        }.ifEmpty { listOf(HomePage.TODAY) }
+        }
     }
     val languageOptions = remember {
         listOf(

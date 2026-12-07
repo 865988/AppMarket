@@ -88,16 +88,19 @@ internal fun MainPage(
     val uiPlatform = koinInject<UiPlatform>()
     val themePrefs = koinInject<ThemePreferencesRepository>()
     val enabledTabs by themePrefs.enabledTabs.collectAsStateWithLifecycle()
+    val tabOrder by themePrefs.tabOrder.collectAsStateWithLifecycle()
     val enableBadge = LocalEnableNavigationBadge.current
     val updatesState by updatesViewModel.uiState.collectAsStateWithLifecycle()
     val homePage by updatesViewModel.homePage.collectAsStateWithLifecycle()
 
-    val tabs = remember(enabledTabs) {
-        buildList {
-            MainTab.entries.forEach { tab ->
-                if (tab == MainTab.Settings || tab.key in enabledTabs) add(tab)
-            }
+    val tabs = remember(enabledTabs, tabOrder) {
+        val byKey = MainTab.entries.associateBy { it.key }
+        val permanent = setOf(MainTab.Updates.key, MainTab.Search.key, MainTab.Settings.key)
+        val ordered = buildList {
+            tabOrder.forEach { key -> byKey[key]?.let(::add) }
+            MainTab.entries.forEach { tab -> if (tab !in this) add(tab) }
         }
+        ordered.filter { tab -> tab.key in permanent || tab.key in enabledTabs }
     }
 
     fun homeIndexOf(page: HomePage): Int {

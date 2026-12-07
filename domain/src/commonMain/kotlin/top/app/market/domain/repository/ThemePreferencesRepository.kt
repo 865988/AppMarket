@@ -18,6 +18,7 @@ interface ThemePreferencesRepository {
     val enablePredictiveBack: StateFlow<Boolean>
     val pageScale: StateFlow<Float>
     val enabledTabs: StateFlow<Set<String>>
+    val tabOrder: StateFlow<List<String>>
     val appLanguage: StateFlow<String?>
     val colorMode: StateFlow<ThemeColorMode>
 
@@ -42,6 +43,7 @@ interface ThemePreferencesRepository {
     suspend fun setEnablePredictiveBack(value: Boolean)
     suspend fun setPageScale(value: Float)
     suspend fun setEnabledTabs(value: Set<String>)
+    suspend fun setTabOrder(value: List<String>)
     suspend fun setAppLanguage(value: String?)
     suspend fun setColorMode(value: ThemeColorMode)
     suspend fun setColorSource(value: ThemeColorSource)

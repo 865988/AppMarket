@@ -42,6 +42,8 @@ internal class ThemePreferencesRepositoryImpl(
     override val pageScale: StateFlow<Float> = _pageScale.asStateFlow()
     private val _enabledTabs = MutableStateFlow(DEFAULT_TABS)
     override val enabledTabs: StateFlow<Set<String>> = _enabledTabs.asStateFlow()
+    private val _tabOrder = MutableStateFlow(DEFAULT_TAB_ORDER)
+    override val tabOrder: StateFlow<List<String>> = _tabOrder.asStateFlow()
     private val _appLanguage = MutableStateFlow<String?>(null)
     override val appLanguage: StateFlow<String?> = _appLanguage.asStateFlow()
     private val _colorMode = MutableStateFlow(ThemeColorMode.SYSTEM)
@@ -89,6 +91,9 @@ internal class ThemePreferencesRepositoryImpl(
             },
             observe("enabledTabs", preferences.observe(ThemePreferenceKeys.EnabledTabs)) { raw ->
                 _enabledTabs.value = parseTabs(raw)
+            },
+            observe("tabOrder", preferences.observe(ThemePreferenceKeys.TabOrder)) { raw ->
+                _tabOrder.value = parseTabOrder(raw)
             },
             observe("appLanguage", preferences.observe(ThemePreferenceKeys.AppLanguage)) {
                 _appLanguage.value = it
@@ -169,8 +174,13 @@ internal class ThemePreferencesRepositoryImpl(
         preferences.put(ThemePreferenceKeys.PageScale, value.coerceIn(0.8f, 1.1f).toString())
 
     override suspend fun setEnabledTabs(value: Set<String>) {
-        val safe = if (value.isEmpty()) DEFAULT_TABS else value
+        val safe = (value + PERMANENT_TABS).intersect(ALL_TOGGLE_AND_PERMANENT_TABS)
         preferences.put(ThemePreferenceKeys.EnabledTabs, safe.joinToString(","))
+    }
+
+    override suspend fun setTabOrder(value: List<String>) {
+        val normalized = normalizeTabOrder(value)
+        preferences.put(ThemePreferenceKeys.TabOrder, normalized.joinToString(","))
     }
 
     override suspend fun setAppLanguage(value: String?) {
@@ -222,12 +232,30 @@ internal class ThemePreferencesRepositoryImpl(
     }
 
     private companion object {
+        val PERMANENT_TABS = setOf("updates", "search")
         val DEFAULT_TABS = setOf("today", "games", "apps", "updates", "search")
+        val ALL_TOGGLE_AND_PERMANENT_TABS = DEFAULT_TABS
+        val DEFAULT_TAB_ORDER = listOf("updates", "search", "today", "games", "apps", "settings")
 
         fun parseTabs(raw: String?): Set<String> {
             if (raw.isNullOrBlank()) return DEFAULT_TABS
             val parsed = raw.split(',').map { it.trim().lowercase() }.filter { it.isNotBlank() }.toSet()
-            return if (parsed.isEmpty()) DEFAULT_TABS else parsed
+            return if (parsed.isEmpty()) DEFAULT_TABS else (parsed + PERMANENT_TABS)
+        }
+
+        fun parseTabOrder(raw: String?): List<String> {
+            if (raw.isNullOrBlank()) return DEFAULT_TAB_ORDER
+            val parsed = raw.split(',').map { it.trim().lowercase() }.filter { it.isNotBlank() }
+            return normalizeTabOrder(parsed)
+        }
+
+        fun normalizeTabOrder(raw: List<String>): List<String> {
+            val valid = DEFAULT_TAB_ORDER.toSet()
+            val ordered = raw.filter { it in valid }.distinct().toMutableList()
+            DEFAULT_TAB_ORDER.forEach { key ->
+                if (key !in ordered) ordered.add(key)
+            }
+            return ordered
         }
     }
 }

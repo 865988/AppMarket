@@ -119,7 +119,7 @@ class StoreMigrationTest {
         advanceUntilIdle()
 
         assertTrue(prefs.initialized.value)
-        assertEquals(HomePage.TODAY, prefs.homePage.value)
+        assertEquals(HomePage.UPDATES, prefs.homePage.value)
         assertTrue(prefs.showSystemUpdates.value)
         scope.cancel()
     }
