@@ -63,14 +63,15 @@ android {
 
     val properties = Properties()
     runCatching { project.rootProject.file("local.properties").reader(Charsets.UTF_8).use(properties::load) }
-    val keystorePath = properties.getProperty("KEYSTORE_PATH") ?: System.getenv("KEYSTORE_PATH")
+    val rawKeystorePath = properties.getProperty("KEYSTORE_PATH") ?: System.getenv("KEYSTORE_PATH")
+    val keystoreFile = rawKeystorePath?.takeIf { it.isNotBlank() }?.let(::file)?.takeIf { it.isFile && it.length() > 0L }
     val keystorePwd = properties.getProperty("KEYSTORE_PASS") ?: System.getenv("KEYSTORE_PASS")
     val alias = properties.getProperty("KEY_ALIAS") ?: System.getenv("KEY_ALIAS")
     val pwd = properties.getProperty("KEY_PASSWORD") ?: System.getenv("KEY_PASSWORD")
     signingConfigs {
-        if (keystorePath != null) {
+        if (keystoreFile != null) {
             register("github") {
-                storeFile = file(keystorePath)
+                storeFile = keystoreFile
                 storePassword = keystorePwd
                 keyAlias = alias
                 keyPassword = pwd
@@ -92,10 +93,10 @@ android {
             isShrinkResources = true
             vcsInfo.include = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules-android.pro")
-            signingConfig = signingConfigs.getByName(if (keystorePath != null) "github" else "debug")
+            signingConfig = signingConfigs.getByName(if (keystoreFile != null) "github" else "debug")
         }
         debug {
-            if (keystorePath != null) signingConfig = signingConfigs.getByName("github")
+            if (keystoreFile != null) signingConfig = signingConfigs.getByName("github")
         }
     }
 
