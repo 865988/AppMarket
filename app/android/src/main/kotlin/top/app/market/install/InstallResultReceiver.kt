@@ -32,7 +32,7 @@ class InstallResultReceiver : BroadcastReceiver(), KoinComponent {
             try {
                 withTimeoutOrNull(BROADCAST_TIMEOUT_MS.milliseconds) {
                     if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
-                        runCatching { handler.onPendingUserAction(taskId) }
+                        runCatching { handler.onPendingUserAction(taskId) }.let { }
                         val confirmIntent = intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
                         // 前台直接拉起确认页；后台改发高优先级通知，避免任务无声卡死
                         val launched = notifications.handleUserConfirmation(packageName, displayName, confirmIntent)
@@ -40,7 +40,7 @@ class InstallResultReceiver : BroadcastReceiver(), KoinComponent {
                             val message = "System installer did not provide a confirmation intent"
                             runCatching {
                                 handler.onResult(taskId, PackageInstaller.STATUS_FAILURE_BLOCKED, message)
-                            }
+                            }.let { }
                         }
                     } else {
                         if (status == PackageInstaller.STATUS_FAILURE_ABORTED) {

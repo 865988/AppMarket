@@ -35,7 +35,7 @@ private fun setEnableOnBackInvokedCallback(applicationInfo: ApplicationInfo, ena
         )
         method.isAccessible = true
         method.invoke(applicationInfo, enabled)
-    }
+    }.let { }
 }
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {

@@ -180,12 +180,12 @@ internal class AndroidInstallRepositoryImpl(
             send(InstallEvent.Committed(createdSessionId, savedPackage?.id))
         } finally {
             withContext(NonCancellable) {
-                runCatching { session?.close() }
+                runCatching { session?.close() }.let { }
                 if (!committed) {
-                    sessionId?.let { id -> runCatching { access?.packageInstaller?.abandonSession(id) } }
+                    sessionId?.let { id -> runCatching { access?.packageInstaller?.abandonSession(id) }.let { } }
                 }
-                if (!published) runCatching { pendingPackage?.rollback() }
-                runCatching { access?.close() }
+                if (!published) runCatching { pendingPackage?.rollback() }.let { }
+                runCatching { access?.close() }.let { }
                 activeJobs.remove(request.id, job)
             }
         }
@@ -261,7 +261,7 @@ internal class AndroidInstallRepositoryImpl(
             setPackageSource(PackageInstaller.PACKAGE_SOURCE_STORE)
             setInstallerPackageName(installerPackageName)
             // MODE_FULL_INSTALL 本身已是替换语义，隐藏字段不可访问时不应连累整次安装
-            runCatching { enableReplaceExisting() }
+            runCatching { enableReplaceExisting() }.let { }
         }
 
     private companion object {

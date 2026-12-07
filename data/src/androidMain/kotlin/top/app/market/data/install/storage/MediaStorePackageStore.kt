@@ -27,7 +27,7 @@ internal class MediaStorePackageStore(
             }
             PendingSavedPackage(request, targets, context, index)
         } catch (error: Throwable) {
-            targets.forEach { runCatching { deleteUri(it.uri) } }
+            targets.forEach { runCatching { deleteUri(it.uri) }.let { } }
             throw error
         }
     }
@@ -59,7 +59,7 @@ internal class MediaStorePackageStore(
      * 若按"不在索引里"删，一次索引丢失就会清空用户下载目录里的全部安装包。
      */
     suspend fun sweepOrphans() = withContext(Dispatchers.IO) {
-        runCatching { sweepPendingEntries() }
+        runCatching { sweepPendingEntries() }.let { }
         Unit
     }
 
@@ -73,7 +73,7 @@ internal class MediaStorePackageStore(
             null,
         )?.use { cursor ->
             while (cursor.moveToNext()) {
-                runCatching { deleteUri(ContentUris.withAppendedId(collection, cursor.getLong(0))) }
+                runCatching { deleteUri(ContentUris.withAppendedId(collection, cursor.getLong(0))) }.let { }
             }
         }
     }

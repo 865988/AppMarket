@@ -32,7 +32,7 @@ class MarketApplication : Application(), KoinComponent {
                 )
                 method.isAccessible = true
                 method.invoke(appInfo, enabled)
-            }
+            }.let { }
         }
     }
 

@@ -1,4 +1,4 @@
-﻿package top.app.market.data.repository
+package top.app.market.data.repository
 
 import top.app.market.data.download.PlatformDownloadDataSource
 import top.app.market.domain.model.download.DownloadMeta
@@ -171,5 +171,5 @@ private fun openDirectory(directory: Path) {
         if (!Desktop.isDesktopSupported()) return
         val desktop = Desktop.getDesktop()
         if (desktop.isSupported(Desktop.Action.OPEN)) desktop.open(directory.toFile())
-    }
+    }.let { }
 }

@@ -9,6 +9,9 @@ plugins {
 val generatedSrcDir = layout.buildDirectory.dir("generated/projectConfig")
 
 kotlin {
+    compilerOptions {
+        freeCompilerArgs.add("-Xexpect-actual-classes")
+    }
     val targetJvm = org.jetbrains.kotlin.gradle.dsl.JvmTarget.fromTarget(
         ProjectConfig.JVM_TARGET.toString(),
     )

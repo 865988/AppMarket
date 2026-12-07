@@ -120,7 +120,7 @@ fun App(
             )
         }
     }
-    LaunchedEffect(Unit) { runCatching { profileStore.syncFromServerIfDue() } }
+    LaunchedEffect(Unit) { runCatching { profileStore.syncFromServerIfDue() }.let { } }
 
     ApplyPredictiveBackPreference(enablePredictiveBack)
 
