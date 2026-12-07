@@ -46,14 +46,14 @@ jobs:
       - name: Prepare Signing Key
         shell: bash
         env:
-          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          SIGNING_KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 || secrets.SIGNING_KEY }}
         run: |
           if [ -n "$SIGNING_KEY" ]; then
             printf '%s' "$SIGNING_KEY" | base64 -d > "${GITHUB_WORKSPACE}/keystore.jks"
             echo "KEYSTORE_PATH=${GITHUB_WORKSPACE}/keystore.jks" >> "$GITHUB_ENV"
-            echo "Using release signing keystore from secrets."
+            echo "Using release signing keystore from GitHub Secrets."
           else
-            echo "SIGNING_KEY secret is not configured; falling back to debug keystore for installable Release APK."
+            echo "::warning::No signing secret configured (ANDROID_KEYSTORE_BASE64 / SIGNING_KEY); falling back to ephemeral debug keystore."
           fi
 
       - name: Verify Tag Matches Version
@@ -78,9 +78,9 @@ jobs:
           fi
           echo "APK_FILE=$APK_PATH" >> "$GITHUB_ENV"
         env:
-          KEYSTORE_PASS: ${{ secrets.KEY_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || secrets.KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || secrets.ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.KEY_PASSWORD }}
 
       - name: Clean Up Signing Key
         if: always()
