@@ -16,11 +16,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -261,11 +262,20 @@ fun AppRow(
     showSourceTag: Boolean = false,
     onIgnoreOnce: (() -> Unit)? = null,
     onIgnorePermanent: (() -> Unit)? = null,
+    onLaunchApp: (() -> Unit)? = null,
+    onUninstallApp: (() -> Unit)? = null,
+    onViewPackageName: (() -> Unit)? = null,
+    onOpenInOtherMarket: (() -> Unit)? = null,
     actionEnabled: Boolean = !app.isDownloadBlocked(),
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     var logExpanded by rememberSaveable(app.packageName) { mutableStateOf(false) }
-    val hasContextMenu = onIgnoreOnce != null || onIgnorePermanent != null
+    val hasContextMenu = onIgnoreOnce != null ||
+        onIgnorePermanent != null ||
+        onLaunchApp != null ||
+        onUninstallApp != null ||
+        onViewPackageName != null ||
+        onOpenInOtherMarket != null
 
     Box(modifier = modifier.fillMaxWidth()) {
         GlassCard(
@@ -352,7 +362,93 @@ fun AppRow(
                         }
                     }
                 }
-                Spacer(Modifier.width(10.dp))
+                if (hasContextMenu) {
+                    Spacer(Modifier.width(4.dp))
+                    Box {
+                        IconButton(
+                            onClick = { menuExpanded = true },
+                            modifier = Modifier.size(32.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.MoreVert,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = { menuExpanded = false },
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            shape = RoundedCornerShape(16.dp),
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("查看") },
+                                onClick = {
+                                    menuExpanded = false
+                                    onOpenDetail()
+                                },
+                            )
+                            if (onLaunchApp != null) {
+                                DropdownMenuItem(
+                                    text = { Text("打开") },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onLaunchApp()
+                                    },
+                                )
+                            }
+                            if (onUninstallApp != null) {
+                                DropdownMenuItem(
+                                    text = { Text("卸载") },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onUninstallApp()
+                                    },
+                                )
+                            }
+                            if (onViewPackageName != null) {
+                                DropdownMenuItem(
+                                    text = { Text("查看包名") },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onViewPackageName()
+                                    },
+                                )
+                            }
+                            if (onIgnoreOnce != null) {
+                                DropdownMenuItem(
+                                    text = { Text("忽略当前更新") },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onIgnoreOnce()
+                                    },
+                                )
+                            }
+                            if (onIgnorePermanent != null) {
+                                DropdownMenuItem(
+                                    text = { Text("永久忽略更新") },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onIgnorePermanent()
+                                    },
+                                )
+                            }
+                            if (onOpenInOtherMarket != null) {
+                                DropdownMenuItem(
+                                    text = { Text("去其他市场查看") },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onOpenInOtherMarket()
+                                    },
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.width(4.dp))
+                } else {
+                    Spacer(Modifier.width(10.dp))
+                }
                 AppActionButton(
                     text = actionText,
                     actionKind = actionKind,
@@ -393,83 +489,6 @@ fun AppRow(
                             )
                         }
                     }
-                }
-            }
-            if (onIgnoreOnce != null || onIgnorePermanent != null) {
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (onIgnoreOnce != null) {
-                        Surface(
-                            onClick = onIgnoreOnce,
-                            shape = RoundedCornerShape(50),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                        ) {
-                            Text(
-                                text = stringResource(Res.string.ignore_once),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                            )
-                        }
-                    }
-                    if (onIgnorePermanent != null) {
-                        Surface(
-                            onClick = onIgnorePermanent,
-                            shape = RoundedCornerShape(50),
-                            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Block,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.size(13.dp),
-                                )
-                                Text(
-                                    text = stringResource(Res.string.ignore_permanent),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.error,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        if (hasContextMenu) {
-            DropdownMenu(
-                expanded = menuExpanded,
-                onDismissRequest = { menuExpanded = false },
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                shape = RoundedCornerShape(16.dp),
-            ) {
-                if (onIgnoreOnce != null) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(Res.string.ignore_once)) },
-                        onClick = {
-                            menuExpanded = false
-                            onIgnoreOnce()
-                        },
-                    )
-                }
-                if (onIgnorePermanent != null) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(Res.string.ignore_permanent)) },
-                        onClick = {
-                            menuExpanded = false
-                            onIgnorePermanent()
-                        },
-                    )
                 }
             }
         }

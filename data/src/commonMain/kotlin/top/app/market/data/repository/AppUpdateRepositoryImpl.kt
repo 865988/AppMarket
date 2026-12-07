@@ -35,14 +35,7 @@ class AppUpdateRepositoryImpl(
 ) : AppUpdateRepository {
 
     override suspend fun checkForUpdate(currentVersionName: String): AppReleaseInfo? = withContext(Dispatchers.IO) {
-        val response = client.get(GITHUB_API_URL) {
-            header("Accept", "application/vnd.github+json")
-            header("User-Agent", "AppMarket-App")
-        }
-        if (!response.status.isSuccess()) {
-            throw MarketException("GitHub API HTTP ${response.status.value}")
-        }
-        val bodyText = response.bodyAsText()
+        val bodyText = fetchLatestReleaseJson()
         val releaseDto = json.decodeFromString<GitHubReleaseDto>(bodyText)
 
         val tagName = releaseDto.tagName.orEmpty()
@@ -89,6 +82,26 @@ class AppUpdateRepositoryImpl(
         )
     }
 
+    private suspend fun fetchLatestReleaseJson(): String {
+        var lastError: Throwable? = null
+        for (url in API_ENDPOINTS) {
+            try {
+                val response = client.get(url) {
+                    header("Accept", "application/vnd.github+json")
+                    header("User-Agent", "AppMarket-App")
+                }
+                if (response.status.isSuccess()) {
+                    return response.bodyAsText()
+                }
+                lastError = MarketException("GitHub API HTTP ${response.status.value}")
+            } catch (error: Throwable) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                lastError = error
+            }
+        }
+        throw lastError ?: MarketException("Failed to fetch latest release")
+    }
+
     private fun isTrustedGitHubUrl(url: String): Boolean =
         url.startsWith("https://github.com/", ignoreCase = true) ||
             url.startsWith("https://objects.githubusercontent.com/", ignoreCase = true)
@@ -96,6 +109,11 @@ class AppUpdateRepositoryImpl(
     companion object {
         private const val GITHUB_API_URL = "https://api.github.com/repos/865988/AppMarket/releases/latest"
         private const val MIRROR_PREFIX = "https://gh-proxy.com/"
+        private val API_ENDPOINTS = listOf(
+            GITHUB_API_URL,
+            "https://gh-proxy.com/$GITHUB_API_URL",
+            "https://ghfast.top/$GITHUB_API_URL",
+        )
 
         internal fun isNewerVersion(remote: String, local: String): Boolean {
             val remoteParts = remote.trimStart('v', 'V').split(".").mapNotNull { part ->

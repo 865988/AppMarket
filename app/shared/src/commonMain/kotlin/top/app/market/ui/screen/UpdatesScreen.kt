@@ -12,18 +12,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,11 +39,15 @@ import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import top.app.market.domain.model.download.DownloadState
 import top.app.market.domain.model.market.MarketAppInfo
+import top.app.market.domain.repository.PackageRepository
+import top.app.market.platform.UiPlatform
 import top.app.market.resources.Res
 import top.app.market.resources.app_list_permission_refresh_hint
 import top.app.market.resources.app_list_permission_required
+import top.app.market.resources.cancel
 import top.app.market.resources.go_to_settings
 import top.app.market.resources.nav_updates
+import top.app.market.resources.no_other_app_store
 import top.app.market.resources.no_updates
 import top.app.market.resources.num_updates_pending
 import top.app.market.resources.update
@@ -54,7 +56,9 @@ import top.app.market.resources.update_check_failed
 import top.app.market.ui.component.AppCompactButton
 import top.app.market.ui.component.AppRow
 import top.app.market.ui.component.GlassCard
+import top.app.market.ui.component.GlassConfirmDialog
 import top.app.market.ui.component.LoadingBox
+import top.app.market.ui.component.LocalTopToast
 import top.app.market.ui.component.MainTabScaffold
 import top.app.market.ui.component.MarketEmptyState
 import top.app.market.ui.component.PageHorizontalPadding
@@ -64,7 +68,6 @@ import top.app.market.ui.navigation.AppDetailPreloadManager
 import top.app.market.ui.util.formatSize
 import top.app.market.viewmodel.UpdatesViewModel
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun UpdatesTab(
     viewModel: UpdatesViewModel,
@@ -74,9 +77,14 @@ fun UpdatesTab(
     isCurrentPage: Boolean = true,
 ) {
     val preloadManager = koinInject<AppDetailPreloadManager>()
+    val packageRepository = koinInject<PackageRepository>()
+    val uiPlatform = koinInject<UiPlatform>()
+    val topToast = LocalTopToast.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val downloadStates = viewModel.downloadStates.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
+    var packageNameDialogApp by remember { mutableStateOf<MarketAppInfo?>(null) }
+    val noOtherStoreText = stringResource(Res.string.no_other_app_store)
 
     val updatesByKey = remember(state.updates) { state.updates.associate { it.packageName as Any to it } }
     LaunchedEffect(isCurrentPage, listState, updatesByKey) {
@@ -105,71 +113,88 @@ fun UpdatesTab(
             else -> UpdatesContent.Empty
         }
 
-        PullToRefreshBox(
-            isRefreshing = state.loading && state.updates.isNotEmpty(),
-            onRefresh = { viewModel.startInitialCheck() },
+        Crossfade(
+            targetState = content,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = innerPadding.calculateTopPadding()),
-        ) {
-            Crossfade(
-                targetState = content,
-                modifier = Modifier.fillMaxSize(),
-                label = "updates",
-            ) { target ->
-                val emptyPadding = PaddingValues(
-                    top = PageVerticalPadding,
-                    bottom = innerPadding.calculateBottomPadding() + PageVerticalPadding,
+            label = "updates",
+        ) { target ->
+            val emptyPadding = PaddingValues(
+                top = PageVerticalPadding,
+                bottom = innerPadding.calculateBottomPadding() + PageVerticalPadding,
+            )
+            when (target) {
+                UpdatesContent.Loading -> LoadingBox(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(emptyPadding),
                 )
-                when (target) {
-                    UpdatesContent.Loading -> LoadingBox(
-                        Modifier
-                            .fillMaxSize()
-                            .padding(emptyPadding),
-                    )
 
-                    UpdatesContent.PermissionRequired -> MarketEmptyState(
-                        title = stringResource(Res.string.app_list_permission_required),
-                        subtitle = stringResource(Res.string.app_list_permission_refresh_hint),
-                        actionText = stringResource(Res.string.go_to_settings),
-                        onAction = onRequestAppListPermission,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .padding(emptyPadding),
-                    )
+                UpdatesContent.PermissionRequired -> MarketEmptyState(
+                    title = stringResource(Res.string.app_list_permission_required),
+                    subtitle = stringResource(Res.string.app_list_permission_refresh_hint),
+                    actionText = stringResource(Res.string.go_to_settings),
+                    onAction = onRequestAppListPermission,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(emptyPadding),
+                )
 
-                    UpdatesContent.Error -> MarketEmptyState(
-                        title = stringResource(Res.string.update_check_failed),
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .padding(emptyPadding),
-                    )
+                UpdatesContent.Error -> MarketEmptyState(
+                    title = stringResource(Res.string.update_check_failed),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(emptyPadding),
+                )
 
-                    UpdatesContent.Empty -> MarketEmptyState(
-                        title = stringResource(Res.string.no_updates),
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .padding(emptyPadding),
-                    )
+                UpdatesContent.Empty -> MarketEmptyState(
+                    title = stringResource(Res.string.no_updates),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(emptyPadding),
+                )
 
-                    UpdatesContent.Cards -> UpdatesCardList(
-                        updates = state.updates,
-                        downloadStates = downloadStates,
-                        listState = listState,
-                        contentPadding = PaddingValues(
-                            start = PageHorizontalPadding,
-                            end = PageHorizontalPadding,
-                            top = PageVerticalPadding,
-                            bottom = innerPadding.calculateBottomPadding() + PageVerticalPadding,
-                        ),
-                        viewModel = viewModel,
-                        onOpenDetail = onOpenDetail,
-                    )
-                }
+                UpdatesContent.Cards -> UpdatesCardList(
+                    updates = state.updates,
+                    downloadStates = downloadStates,
+                    listState = listState,
+                    contentPadding = PaddingValues(
+                        start = PageHorizontalPadding,
+                        end = PageHorizontalPadding,
+                        top = PageVerticalPadding,
+                        bottom = innerPadding.calculateBottomPadding() + PageVerticalPadding,
+                    ),
+                    viewModel = viewModel,
+                    onOpenDetail = onOpenDetail,
+                    onLaunchApp = { app -> packageRepository.openApp(app.packageName) },
+                    onUninstallApp = { app -> uiPlatform.uninstallApp(app.packageName) },
+                    onViewPackageName = { app -> packageNameDialogApp = app },
+                    onOpenInOtherMarket = { app ->
+                        if (!uiPlatform.openInOtherAppStore(app.packageName)) {
+                            topToast?.show(noOtherStoreText) ?: uiPlatform.showToast(noOtherStoreText)
+                        }
+                    },
+                )
             }
+        }
+
+        packageNameDialogApp?.let { app ->
+            GlassConfirmDialog(
+                visible = true,
+                title = app.displayName,
+                text = app.packageName,
+                confirmText = "复制包名",
+                dismissText = stringResource(Res.string.cancel),
+                onConfirm = {
+                    if (uiPlatform.copyToClipboard(app.packageName)) {
+                        val msg = "已复制包名：${app.packageName}"
+                        topToast?.show(msg) ?: uiPlatform.showToast(msg)
+                    }
+                    packageNameDialogApp = null
+                },
+                onDismiss = { packageNameDialogApp = null },
+            )
         }
     }
 }
@@ -184,6 +209,10 @@ private fun UpdatesCardList(
     contentPadding: PaddingValues,
     viewModel: UpdatesViewModel,
     onOpenDetail: (MarketAppInfo) -> Unit,
+    onLaunchApp: (MarketAppInfo) -> Unit,
+    onUninstallApp: (MarketAppInfo) -> Unit,
+    onViewPackageName: (MarketAppInfo) -> Unit,
+    onOpenInOtherMarket: (MarketAppInfo) -> Unit,
 ) {
     val updateActionText = stringResource(Res.string.update)
     val totalUpdateSize = remember(updates) {
@@ -249,6 +278,10 @@ private fun UpdatesCardList(
                 showVersionUpgrade = true,
                 onIgnoreOnce = { viewModel.ignoreOnce(app) },
                 onIgnorePermanent = { viewModel.ignorePermanently(app) },
+                onLaunchApp = { onLaunchApp(app) },
+                onUninstallApp = { onUninstallApp(app) },
+                onViewPackageName = { onViewPackageName(app) },
+                onOpenInOtherMarket = { onOpenInOtherMarket(app) },
             )
         }
     }
@@ -264,14 +297,9 @@ internal fun updateSizeText(app: MarketAppInfo) = buildAnnotatedString {
         append(fullSize)
         return@buildAnnotatedString
     }
-
     append(formatSize(app.deltaSize))
-    append("  ")
-    val fullSizeStart = length
+    append(' ')
+    val strikeStart = length
     append(fullSize)
-    addStyle(
-        SpanStyle(textDecoration = TextDecoration.LineThrough),
-        fullSizeStart,
-        length,
-    )
+    addStyle(SpanStyle(textDecoration = TextDecoration.LineThrough), strikeStart, length)
 }

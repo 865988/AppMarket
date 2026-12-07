@@ -31,7 +31,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -109,17 +108,10 @@ fun InstalledAppsScreen(
     var filter by rememberSaveable {
         mutableStateOf(if (state.showSystemApps) InstalledAppFilter.ALL else InstalledAppFilter.USER)
     }
-    var isRefreshing by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.appListPermissionRequired) {
         if (state.appListPermissionRequired && state.query.isNotEmpty()) {
             viewModel.setQuery("")
-        }
-    }
-
-    LaunchedEffect(state.loading, state.apps, state.loadFailed, state.appListPermissionRequired) {
-        if (!state.loading) {
-            isRefreshing = false
         }
     }
 
@@ -269,48 +261,39 @@ fun InstalledAppsScreen(
                     modifier = Modifier.fillMaxSize().padding(contentPadding),
                 )
 
-                InstalledAppsContent.List -> PullToRefreshBox(
-                    isRefreshing = isRefreshing,
-                    onRefresh = {
-                        isRefreshing = true
-                        viewModel.reload(showLoading = false)
-                    },
+                InstalledAppsContent.List -> LazyColumn(
+                    state = listState,
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(top = innerPadding.calculateTopPadding()),
+                    contentPadding = PaddingValues(
+                        start = innerPadding.calculateStartPadding(layoutDirection) + PageHorizontalPadding,
+                        end = innerPadding.calculateEndPadding(layoutDirection) + PageHorizontalPadding,
+                        top = PageVerticalPadding,
+                        bottom = innerPadding.calculateBottomPadding() + PageVerticalPadding,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(
-                            start = innerPadding.calculateStartPadding(layoutDirection) + PageHorizontalPadding,
-                            end = innerPadding.calculateEndPadding(layoutDirection) + PageHorizontalPadding,
-                            top = PageVerticalPadding,
-                            bottom = innerPadding.calculateBottomPadding() + PageVerticalPadding,
-                        ),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        if (displayedApps.isEmpty()) {
-                            item(key = "empty") {
-                                MarketEmptyState(
-                                    title = stringResource(Res.string.installed_apps_empty),
-                                    modifier = Modifier.fillParentMaxHeight(0.75f),
-                                )
-                            }
-                        } else {
-                            items(
-                                items = displayedApps,
-                                key = { pkg -> pkg.packageName },
-                            ) { pkg ->
-                                InstalledAppRow(
-                                    pkg = pkg,
-                                    onOpenDetail = { onOpenDetail(pkg, state.preferredSource) },
-                                    onOpenApp = { viewModel.openApp(pkg) },
-                                    onCopyPackageName = { viewModel.copyPackageName(pkg, copiedToast) },
-                                    onUninstall = { viewModel.uninstallApp(pkg) },
-                                    modifier = Modifier.animateItem(placementSpec = null),
-                                )
-                            }
+                    if (displayedApps.isEmpty()) {
+                        item(key = "empty") {
+                            MarketEmptyState(
+                                title = stringResource(Res.string.installed_apps_empty),
+                                modifier = Modifier.fillParentMaxHeight(0.75f),
+                            )
+                        }
+                    } else {
+                        items(
+                            items = displayedApps,
+                            key = { pkg -> pkg.packageName },
+                        ) { pkg ->
+                            InstalledAppRow(
+                                pkg = pkg,
+                                onOpenDetail = { onOpenDetail(pkg, state.preferredSource) },
+                                onOpenApp = { viewModel.openApp(pkg) },
+                                onCopyPackageName = { viewModel.copyPackageName(pkg, copiedToast) },
+                                onUninstall = { viewModel.uninstallApp(pkg) },
+                                modifier = Modifier.animateItem(placementSpec = null),
+                            )
                         }
                     }
                 }

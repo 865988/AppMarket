@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -76,7 +74,6 @@ import top.app.market.ui.util.installActionText
 import top.app.market.viewmodel.CategoryViewModel
 import top.app.market.viewmodel.of
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CategoryTab(
     category: AppCategory,
@@ -162,22 +159,17 @@ fun CategoryTab(
                         .padding(bottom = innerPadding.calculateBottomPadding()),
                 )
             } else {
-                PullToRefreshBox(
-                    isRefreshing = state.loading && state.items.isNotEmpty(),
-                    onRefresh = { viewModel.refresh(category) },
+                LazyColumn(
+                    state = listState,
                     modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(
+                        start = PageHorizontalPadding,
+                        end = PageHorizontalPadding,
+                        top = PageVerticalPadding,
+                        bottom = innerPadding.calculateBottomPadding() + PageVerticalPadding,
+                    ),
                 ) {
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        contentPadding = PaddingValues(
-                            start = PageHorizontalPadding,
-                            end = PageHorizontalPadding,
-                            top = PageVerticalPadding,
-                            bottom = innerPadding.calculateBottomPadding() + PageVerticalPadding,
-                        ),
-                    ) {
                         if (hasAppSubCategories) {
                             item(key = "sub-categories") {
                                 SelectionChips(
@@ -268,7 +260,6 @@ fun CategoryTab(
                             item(key = "loadmore") { LoadingBox() }
                         }
                     }
-                }
             }
         }
     }

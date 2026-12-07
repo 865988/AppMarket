@@ -296,7 +296,6 @@ fun AppNavigation(
                 Route.About -> {
                     val uriHandler = LocalUriHandler.current
                     AboutScreen(
-                        updateViewModel = appUpdateViewModel,
                         onBack = { navigator.pop() },
                         onOpenUrl = { uriHandler.openUri(it) },
                     )

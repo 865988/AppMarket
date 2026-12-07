@@ -20,14 +20,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,41 +32,27 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
-import org.koin.compose.koinInject
-import top.app.market.platform.UiPlatform
 import top.app.market.resources.Res
 import top.app.market.resources.about_aurora_summary
 import top.app.market.resources.about_open_source_licenses
 import top.app.market.resources.about_project
 import top.app.market.resources.about_title
-import top.app.market.resources.already_latest_version
-import top.app.market.resources.check_for_updates
-import top.app.market.resources.check_for_updates_summary
-import top.app.market.resources.check_update_failed
-import top.app.market.resources.checking_for_updates
 import top.app.market.resources.ic_launcher
 import top.app.market.ui.component.GlassCard
 import top.app.market.ui.component.GlassDivider
 import top.app.market.ui.component.GlassPreferenceRow
 import top.app.market.ui.component.GlassSectionTitle
-import top.app.market.ui.component.LocalTopToast
 import top.app.market.ui.component.MarketScaffold
 import top.app.market.ui.component.PageHorizontalPadding
 import top.app.market.ui.component.PageVerticalPadding
-import top.app.market.viewmodel.AppUpdateEvent
-import top.app.market.viewmodel.AppUpdateViewModel
 
 @Composable
 fun AboutScreen(
-    updateViewModel: AppUpdateViewModel,
     onBack: () -> Unit = {},
     onOpenUrl: (String) -> Unit = {},
 ) {
-    val isChecking by updateViewModel.isChecking.collectAsStateWithLifecycle()
     val layoutDirection = LocalLayoutDirection.current
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
@@ -166,32 +148,6 @@ fun AboutScreen(
 
             item(key = "project-card") {
                 GlassCard(modifier = Modifier.fillMaxWidth()) {
-                    GlassPreferenceRow(
-                        title = stringResource(Res.string.check_for_updates),
-                        summary = if (isChecking) {
-                            stringResource(Res.string.checking_for_updates)
-                        } else {
-                            stringResource(Res.string.check_for_updates_summary)
-                        },
-                        icon = Icons.Rounded.SystemUpdate,
-                        trailing = if (isChecking) {
-                            {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(20.dp),
-                                    strokeWidth = 2.dp,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                        } else {
-                            null
-                        },
-                        onClick = {
-                            if (!isChecking) {
-                                updateViewModel.checkForUpdate(misc.VersionInfo.VERSION_NAME, manual = true)
-                            }
-                        },
-                    )
-                    GlassDivider()
                     GlassPreferenceRow(
                         title = "GitHub",
                         summary = "github.com/865988/AppMarket",

@@ -45,12 +45,9 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
-import top.app.market.SELF_PACKAGE_NAME
-import top.app.market.domain.model.download.DownloadPhase
 import top.app.market.domain.model.market.AppSource
 import top.app.market.domain.model.preference.FDroidMirror
 import top.app.market.domain.model.preference.HomePage
-import top.app.market.domain.repository.DownloadRepository
 import top.app.market.domain.repository.ThemePreferencesRepository
 import top.app.market.resources.Res
 import top.app.market.resources.about
@@ -175,15 +172,12 @@ fun SettingsTab(
     onOpenAbout: () -> Unit,
 ) {
     val themePreferences = koinInject<ThemePreferencesRepository>()
-    val downloadRepository = koinInject<DownloadRepository>()
     val enabledTabs by themePreferences.enabledTabs.collectAsStateWithLifecycle()
     val appLanguage by themePreferences.appLanguage.collectAsStateWithLifecycle()
     val coroutineScope = rememberCoroutineScope()
     val updatesState by updatesViewModel.uiState.collectAsStateWithLifecycle()
     val installerState by installerViewModel.uiState.collectAsStateWithLifecycle()
     val isCheckingAppUpdate by appUpdateViewModel.isChecking.collectAsStateWithLifecycle()
-    val downloadStates by downloadRepository.states.collectAsStateWithLifecycle()
-    val selfDownloadState = downloadStates[SELF_PACKAGE_NAME]
     val homePage by updatesViewModel.homePage.collectAsStateWithLifecycle()
     val searchSources by updatesViewModel.searchSources.collectAsStateWithLifecycle()
     val todaySource by updatesViewModel.todaySource.collectAsStateWithLifecycle()
@@ -543,29 +537,15 @@ fun SettingsTab(
                         onClick = onOpenTheme,
                     )
                     GlassDivider()
-                    val isSelfDownloading = selfDownloadState?.phase in setOf(
-                        DownloadPhase.QUEUED,
-                        DownloadPhase.DOWNLOADING,
-                        DownloadPhase.INSTALLING,
-                        DownloadPhase.AWAITING_USER_ACTION,
-                    )
-                    val selfUpdateSummary = when {
-                        isCheckingAppUpdate -> stringResource(Res.string.checking_for_updates)
-                        selfDownloadState?.phase == DownloadPhase.DOWNLOADING -> {
-                            val pct = selfDownloadState.progress?.let { " $it%" }.orEmpty()
-                            "正在下载新版本$pct"
-                        }
-                        selfDownloadState?.phase == DownloadPhase.QUEUED -> "准备下载新版本..."
-                        selfDownloadState?.phase == DownloadPhase.INSTALLING ||
-                            selfDownloadState?.phase == DownloadPhase.AWAITING_USER_ACTION -> "正在安装新版本..."
-                        selfDownloadState?.isComplete == true -> "安装包已就绪，点击安装"
-                        else -> "当前版本 v${misc.VersionInfo.VERSION_NAME}"
-                    }
                     GlassPreferenceRow(
                         title = stringResource(Res.string.check_for_updates),
-                        summary = selfUpdateSummary,
+                        summary = if (isCheckingAppUpdate) {
+                            stringResource(Res.string.checking_for_updates)
+                        } else {
+                            "当前版本 v${misc.VersionInfo.VERSION_NAME}"
+                        },
                         icon = Icons.Rounded.SystemUpdate,
-                        trailing = if (isCheckingAppUpdate || isSelfDownloading) {
+                        trailing = if (isCheckingAppUpdate) {
                             {
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(18.dp),
@@ -576,19 +556,11 @@ fun SettingsTab(
                             null
                         },
                         onClick = {
-                            when {
-                                selfDownloadState?.isComplete == true -> {
-                                    downloadRepository.install(SELF_PACKAGE_NAME)
-                                }
-                                isSelfDownloading -> {
-                                    onOpenDownloading()
-                                }
-                                !isCheckingAppUpdate -> {
-                                    appUpdateViewModel.checkForUpdate(
-                                        misc.VersionInfo.VERSION_NAME,
-                                        manual = true,
-                                    )
-                                }
+                            if (!isCheckingAppUpdate) {
+                                appUpdateViewModel.checkForUpdate(
+                                    misc.VersionInfo.VERSION_NAME,
+                                    manual = true,
+                                )
                             }
                         },
                     )

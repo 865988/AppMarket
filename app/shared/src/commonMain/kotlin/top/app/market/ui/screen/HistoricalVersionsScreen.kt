@@ -13,10 +13,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,7 +54,6 @@ import top.app.market.ui.util.formatSize
 import top.app.market.ui.util.localDateOf
 import top.app.market.viewmodel.HistoricalVersionsViewModel
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HistoricalVersionsScreen(
     viewModel: HistoricalVersionsViewModel,
@@ -87,68 +84,60 @@ fun HistoricalVersionsScreen(
         onBack = onBack,
     ) { innerPadding ->
         val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        PullToRefreshBox(
-            isRefreshing = state.loading && state.items.isNotEmpty(),
-            onRefresh = { viewModel.retry(appId, packageName) },
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(top = innerPadding.calculateTopPadding()),
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = PageHorizontalPadding,
+                end = PageHorizontalPadding,
+                top = innerPadding.calculateTopPadding() + PageVerticalPadding,
+                bottom = innerPadding.calculateBottomPadding() + PageVerticalPadding + navBottom,
+            ),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = PageHorizontalPadding,
-                    end = PageHorizontalPadding,
-                    top = PageVerticalPadding,
-                    bottom = innerPadding.calculateBottomPadding() + PageVerticalPadding + navBottom,
-                ),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                if (state.loading && state.items.isEmpty()) {
-                    item(key = "loading") { LoadingBox(Modifier.fillParentMaxSize()) }
-                } else if (state.items.isEmpty() && state.errorMessage.isBlank()) {
-                    item(key = "empty") {
-                        MarketEmptyState(
-                            title = stringResource(Res.string.no_historical_versions),
-                            modifier = Modifier.fillParentMaxSize(),
-                        )
-                    }
-                }
-
-                if (state.errorMessage.isNotBlank()) {
-                    item(key = "error-${state.errorMessage}") {
-                        MarketEmptyState(
-                            title = state.errorMessage,
-                            actionText = stringResource(Res.string.retry),
-                            onAction = { viewModel.retry(appId, packageName) },
-                            modifier = if (state.items.isEmpty()) {
-                                Modifier.fillParentMaxSize()
-                            } else {
-                                Modifier.fillMaxWidth().padding(vertical = 12.dp)
-                            },
-                        )
-                    }
-                }
-
-                items(
-                    items = state.items,
-                    key = { version -> version.versionId },
-                ) { version ->
-                    val downloadState = downloadStates[
-                        DownloadTaskKey(version.packageName, version.versionCode)
-                    ]
-                    HistoricalVersionCard(
-                        version = version,
-                        downloadState = downloadState,
-                        onDownload = { viewModel.download(version) },
-                        onPause = { viewModel.pause(version) },
+            if (state.loading) {
+                item(key = "loading") { LoadingBox(Modifier.fillParentMaxSize()) }
+            } else if (state.items.isEmpty() && state.errorMessage.isBlank()) {
+                item(key = "empty") {
+                    MarketEmptyState(
+                        title = stringResource(Res.string.no_historical_versions),
+                        modifier = Modifier.fillParentMaxSize(),
                     )
                 }
+            }
 
-                if (state.loadingMore) {
-                    item(key = "loading-more") { LoadingBox(Modifier.fillMaxWidth().padding(16.dp)) }
+            if (state.errorMessage.isNotBlank()) {
+                item(key = "error-${state.errorMessage}") {
+                    MarketEmptyState(
+                        title = state.errorMessage,
+                        actionText = stringResource(Res.string.retry),
+                        onAction = { viewModel.retry(appId, packageName) },
+                        modifier = if (state.items.isEmpty()) {
+                            Modifier.fillParentMaxSize()
+                        } else {
+                            Modifier.fillMaxWidth().padding(vertical = 12.dp)
+                        },
+                    )
                 }
+            }
+
+            items(
+                items = state.items,
+                key = { version -> version.versionId },
+            ) { version ->
+                val downloadState = downloadStates[
+                    DownloadTaskKey(version.packageName, version.versionCode)
+                ]
+                HistoricalVersionCard(
+                    version = version,
+                    downloadState = downloadState,
+                    onDownload = { viewModel.download(version) },
+                    onPause = { viewModel.pause(version) },
+                )
+            }
+
+            if (state.loadingMore) {
+                item(key = "loading-more") { LoadingBox(Modifier.fillMaxWidth().padding(16.dp)) }
             }
         }
     }

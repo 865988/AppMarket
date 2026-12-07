@@ -57,10 +57,6 @@ import top.app.market.domain.model.market.MarketAppInfo
 import top.app.market.domain.model.today.TodayArticle
 import top.app.market.domain.model.today.TodayFeaturedItem
 import top.app.market.resources.Res
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import top.app.market.resources.golden_award
 import top.app.market.resources.nav_today
 import top.app.market.resources.retry
@@ -80,7 +76,6 @@ import kotlin.math.ceil
 
 private val TodayGridMinCellWidth = 320.dp
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TodayTab(
     viewModel: TodayViewModel,
@@ -114,62 +109,54 @@ fun TodayTab(
         bottomPadding = bottomPadding,
     ) { innerPadding ->
         val initialLoading = state.feedLoading && state.feed.items.isEmpty()
-        PullToRefreshBox(
-            isRefreshing = state.feedLoading && state.feed.items.isNotEmpty(),
-            onRefresh = viewModel::refreshFeed,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(top = innerPadding.calculateTopPadding()),
-        ) {
-            Crossfade(
-                targetState = initialLoading,
+        Crossfade(
+            targetState = initialLoading,
+            modifier = Modifier.fillMaxSize(),
+            label = "today",
+        ) { loading ->
+            if (loading) {
+                LoadingBox(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding),
+                )
+                return@Crossfade
+            }
+            if (state.feed.items.isEmpty() && state.feedError.isNotBlank()) {
+                MarketEmptyState(
+                    title = state.feedError,
+                    actionText = stringResource(Res.string.retry),
+                    onAction = viewModel::retryFeed,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding),
+                )
+                return@Crossfade
+            }
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(TodayGridMinCellWidth),
+                state = listState,
                 modifier = Modifier.fillMaxSize(),
-                label = "today",
-            ) { loading ->
-                if (loading) {
-                    LoadingBox(
-                        Modifier
-                            .fillMaxSize()
-                            .padding(bottom = innerPadding.calculateBottomPadding()),
+                contentPadding = PaddingValues(
+                    start = PageHorizontalPadding,
+                    end = PageHorizontalPadding,
+                    top = innerPadding.calculateTopPadding() + PageVerticalPadding,
+                    bottom = innerPadding.calculateBottomPadding() + PageVerticalPadding,
+                ),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                items(
+                    items = state.feed.items,
+                    key = { "feed-${it.rId.ifBlank { it.articleLink }}" },
+                ) { item ->
+                    FeaturedArticleCard(
+                        item = item,
+                        fullCoverOverlay = state.source.capabilities.todayFullCoverOverlay,
+                        modifier = Modifier.animateItem(placementSpec = null),
+                        onClick = { openArticleOrApp(item, onOpenArticle, onOpenApp) },
                     )
-                    return@Crossfade
                 }
-                if (state.feed.items.isEmpty() && state.feedError.isNotBlank()) {
-                    MarketEmptyState(
-                        title = state.feedError,
-                        actionText = stringResource(Res.string.retry),
-                        onAction = viewModel::retryFeed,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .padding(bottom = innerPadding.calculateBottomPadding()),
-                    )
-                    return@Crossfade
-                }
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(TodayGridMinCellWidth),
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(
-                        start = PageHorizontalPadding,
-                        end = PageHorizontalPadding,
-                        top = PageVerticalPadding,
-                        bottom = innerPadding.calculateBottomPadding() + PageVerticalPadding,
-                    ),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    items(
-                        items = state.feed.items,
-                        key = { "feed-${it.rId.ifBlank { it.articleLink }}" },
-                    ) { item ->
-                        FeaturedArticleCard(
-                            item = item,
-                            fullCoverOverlay = state.source.capabilities.todayFullCoverOverlay,
-                            modifier = Modifier.animateItem(placementSpec = null),
-                            onClick = { openArticleOrApp(item, onOpenArticle, onOpenApp) },
-                        )
-                    }
                 if (state.feedLoading || state.feedLoadingMore) {
                     item(
                         key = "feed-loading",
@@ -212,7 +199,6 @@ fun TodayTab(
             }
         }
     }
-}
 }
 
 private fun openArticleOrApp(

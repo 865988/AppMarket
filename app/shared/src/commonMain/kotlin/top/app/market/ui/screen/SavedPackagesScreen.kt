@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -17,10 +16,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -61,7 +58,6 @@ import top.app.market.ui.util.formatSize
 import top.app.market.ui.util.formatTimeHm
 import top.app.market.viewmodel.SavedPackagesViewModel
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SavedPackagesScreen(
     viewModel: SavedPackagesViewModel,
@@ -89,49 +85,41 @@ fun SavedPackagesScreen(
     ) { innerPadding ->
         val layoutDirection = LocalLayoutDirection.current
         val listState = rememberLazyListState()
-        PullToRefreshBox(
-            isRefreshing = state.loading && state.packages.isNotEmpty(),
-            onRefresh = viewModel::refresh,
+        LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = innerPadding.calculateTopPadding()),
+                .navigationBarsPadding(),
+            contentPadding = PaddingValues(
+                start = innerPadding.calculateStartPadding(layoutDirection) + PageHorizontalPadding,
+                end = innerPadding.calculateEndPadding(layoutDirection) + PageHorizontalPadding,
+                top = innerPadding.calculateTopPadding() + PageVerticalPadding,
+                bottom = innerPadding.calculateBottomPadding() + PageVerticalPadding,
+            ),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .navigationBarsPadding(),
-                contentPadding = PaddingValues(
-                    start = innerPadding.calculateStartPadding(layoutDirection) + PageHorizontalPadding,
-                    end = innerPadding.calculateEndPadding(layoutDirection) + PageHorizontalPadding,
-                    top = PageVerticalPadding,
-                    bottom = innerPadding.calculateBottomPadding() + PageVerticalPadding,
-                ),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                when {
-                    state.loading && state.packages.isEmpty() -> item(key = "loading") {
-                        LoadingBox(Modifier.fillParentMaxHeight(0.8f))
-                    }
+            when {
+                state.loading -> item(key = "loading") {
+                    LoadingBox(Modifier.fillParentMaxHeight(0.8f))
+                }
 
-                    state.packages.isEmpty() -> item(key = "empty") {
-                        MarketEmptyState(
-                            title = stringResource(Res.string.no_saved_packages),
-                            modifier = Modifier.fillParentMaxHeight(0.8f),
-                        )
-                    }
+                state.packages.isEmpty() -> item(key = "empty") {
+                    MarketEmptyState(
+                        title = stringResource(Res.string.no_saved_packages),
+                        modifier = Modifier.fillParentMaxHeight(0.8f),
+                    )
+                }
 
-                    else -> items(
-                        items = state.packages,
-                        key = { pkg -> pkg.id },
-                    ) { pkg ->
-                        SavedPackageRow(
-                            pkg = pkg,
-                            onInstall = { viewModel.install(pkg) },
-                            onDelete = { deletingPackage = pkg },
-                            modifier = Modifier.animateItem(placementSpec = null),
-                        )
-                    }
+                else -> items(
+                    items = state.packages,
+                    key = { pkg -> pkg.id },
+                ) { pkg ->
+                    SavedPackageRow(
+                        pkg = pkg,
+                        onInstall = { viewModel.install(pkg) },
+                        onDelete = { deletingPackage = pkg },
+                        modifier = Modifier.animateItem(placementSpec = null),
+                    )
                 }
             }
         }

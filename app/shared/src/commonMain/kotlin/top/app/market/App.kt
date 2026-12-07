@@ -19,7 +19,6 @@ import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
-import top.app.market.domain.model.download.DownloadMeta
 import top.app.market.domain.model.install.InstallUserAction
 import top.app.market.domain.model.market.MarketLink
 import top.app.market.domain.repository.DownloadRepository
@@ -54,8 +53,6 @@ import top.app.market.ui.util.LocalStripAppNameSubtitle
 import top.app.market.viewmodel.AppUpdateEvent
 import top.app.market.viewmodel.AppUpdateViewModel
 
-internal const val SELF_PACKAGE_NAME = "top.nkbe.appmarket"
-
 @Composable
 fun App(
     externalDetailLink: MarketLink? = null,
@@ -85,8 +82,6 @@ fun App(
     val pendingUserAction by downloads.pendingUserAction.collectAsStateWithLifecycle(
         minActiveState = Lifecycle.State.RESUMED,
     )
-    val downloadStates by downloads.states.collectAsStateWithLifecycle()
-    val selfDownloadState = downloadStates[SELF_PACKAGE_NAME]
 
     val failureMessage = (pendingUserAction as? InstallUserAction.InstallationFailed)?.message
     var retainedFailureMessage by remember { mutableStateOf("") }
@@ -187,30 +182,7 @@ fun App(
 
                         AppUpdateDialog(
                             releaseInfo = newRelease,
-                            downloadState = selfDownloadState,
-                            onDownload = { release, url ->
-                                if (release.isDirectApk && uiPlatform.packageInstallationSupported) {
-                                    downloads.start(
-                                        DownloadMeta(
-                                            appId = 0L,
-                                            packageName = SELF_PACKAGE_NAME,
-                                            displayName = misc.VersionInfo.APP_NAME,
-                                            versionName = release.versionName,
-                                            versionCode = misc.VersionInfo.VERSION_CODE.toLong() + 1L,
-                                            url = url,
-                                            size = release.apkSize,
-                                            changeLog = release.releaseNotes,
-                                            requestHeaders = mapOf("User-Agent" to "AppMarket-App"),
-                                        ),
-                                        installAfterDownload = true,
-                                    )
-                                } else {
-                                    uriHandler.openUri(url)
-                                    appUpdateViewModel.dismissUpdate()
-                                }
-                            },
-                            onInstall = { downloads.install(SELF_PACKAGE_NAME) },
-                            onCancelDownload = { downloads.cancel(SELF_PACKAGE_NAME) },
+                            onDownload = { url -> uriHandler.openUri(url) },
                             onDismiss = { appUpdateViewModel.dismissUpdate() },
                         )
                     }
