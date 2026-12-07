@@ -1,23 +1,18 @@
 package top.app.market.ui.screen
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,6 +26,9 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,11 +40,9 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -54,204 +50,169 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.distinctUntilChanged
+import org.jetbrains.compose.resources.stringResource
 import top.app.market.domain.model.market.MarketAppInfo
 import top.app.market.domain.model.today.TodayArticle
 import top.app.market.domain.model.today.TodayFeaturedItem
 import top.app.market.resources.Res
 import top.app.market.resources.golden_award
 import top.app.market.resources.nav_today
-import top.app.market.resources.num_updates_pending
-import top.app.market.resources.view
+import top.app.market.resources.retry
 import top.app.market.ui.component.AppAsyncImage
-import top.app.market.ui.component.AppButton
 import top.app.market.ui.component.AppIcon
-import top.app.market.ui.component.CouiVerticalScrollBar
-import top.app.market.ui.component.HidingMainTabScaffold
+import top.app.market.ui.component.GlassCard
 import top.app.market.ui.component.LoadingBox
+import top.app.market.ui.component.MainTabScaffold
+import top.app.market.ui.component.MarketEmptyState
 import top.app.market.ui.component.PageHorizontalPadding
 import top.app.market.ui.component.PageVerticalPadding
-import top.app.market.ui.theme.LocalEnableFloatingBottomBar
 import top.app.market.ui.util.appDisplayName
-import top.app.market.ui.util.todayAwardLabel
 import top.app.market.ui.util.todayAppSummary
+import top.app.market.ui.util.todayAwardLabel
 import top.app.market.viewmodel.TodayViewModel
-import top.app.market.viewmodel.UpdatesViewModel
-import kotlinx.coroutines.flow.distinctUntilChanged
-import org.jetbrains.compose.resources.stringResource
-import io.github.suqi8.coui.kmp.basic.ButtonDefaults
-import io.github.suqi8.coui.kmp.basic.Card
-import io.github.suqi8.coui.kmp.basic.CardDefaults
-import io.github.suqi8.coui.kmp.basic.InfiniteProgressIndicator
-import io.github.suqi8.coui.kmp.basic.Text
-import io.github.suqi8.coui.kmp.theme.COUITheme
-import io.github.suqi8.coui.kmp.utils.overScrollVertical
-import io.github.suqi8.coui.kmp.utils.rememberCOUIFlingBehavior
-import io.github.suqi8.coui.kmp.utils.scrollEndHaptic
 import kotlin.math.ceil
 
-private val PaperCardRadius = CardDefaults.CornerRadius
 private val TodayGridMinCellWidth = 320.dp
 
 @Composable
 fun TodayTab(
     viewModel: TodayViewModel,
     bottomPadding: Dp,
-    onClickArticle: (TodayArticle) -> Unit,
-    updatesViewModel: UpdatesViewModel? = null,
-    onClickViewUpdates: () -> Unit = {},
+    onOpenArticle: (TodayArticle) -> Unit,
+    onOpenApp: (MarketAppInfo) -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val updateState = updatesViewModel?.uiState?.collectAsStateWithLifecycle()?.value
     val listState = rememberLazyGridState()
     val currentState by rememberUpdatedState(state)
-    val pendingUpdates =
-        if (updateState != null && !updateState.loading) updateState.updates else emptyList()
-    val showUpdatesCard = pendingUpdates.isNotEmpty()
-    val enableFloatingBottomBar = LocalEnableFloatingBottomBar.current
-
-    LaunchedEffect(showUpdatesCard) {
-        if (listState.firstVisibleItemIndex <= 1 && listState.firstVisibleItemScrollOffset == 0) {
-            listState.requestScrollToItem(0)
-        }
-    }
 
     LaunchedEffect(listState, viewModel) {
         snapshotFlow {
             val layoutInfo = listState.layoutInfo
             val lastVisible = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
             val nearEnd = lastVisible >= 0 &&
-                    layoutInfo.totalItemsCount > 0 &&
-                    lastVisible >= layoutInfo.totalItemsCount - 3
+                layoutInfo.totalItemsCount > 0 &&
+                lastVisible >= layoutInfo.totalItemsCount - 3
             nearEnd &&
-                    !currentState.feedLoading &&
-                    !currentState.feedLoadingMore &&
-                    currentState.feed.hasMore &&
-                    currentState.feedError.isBlank()
+                !currentState.feedLoading &&
+                !currentState.feedLoadingMore &&
+                currentState.feed.hasMore &&
+                currentState.feedError.isBlank()
         }
             .distinctUntilChanged()
             .collect { shouldLoadMore -> if (shouldLoadMore) viewModel.loadMore() }
     }
 
-    HidingMainTabScaffold(
+    MainTabScaffold(
         title = stringResource(Res.string.nav_today),
-        bottomTransitionHeight = if (enableFloatingBottomBar) {
-            bottomPadding + PageVerticalPadding
-        } else {
-            0.dp
-        },
-    ) { topPadding, backdropModifier, scrollBehavior ->
+        bottomPadding = bottomPadding,
+    ) { innerPadding ->
         val initialLoading = state.feedLoading && state.feed.items.isEmpty()
         Crossfade(
             targetState = initialLoading,
-            modifier = Modifier
-                .fillMaxSize()
-                .background(COUITheme.colorScheme.backgroundWithCard)
-                .then(backdropModifier),
+            modifier = Modifier.fillMaxSize(),
             label = "today",
         ) { loading ->
             if (loading) {
                 LoadingBox(
-                    Modifier.fillMaxSize().padding(
-                        top = topPadding + PageVerticalPadding,
-                        bottom = bottomPadding + PageVerticalPadding,
-                    ),
+                    Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding),
                 )
                 return@Crossfade
             }
-            Box(modifier = Modifier.fillMaxSize()) {
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(TodayGridMinCellWidth),
-                    state = listState,
+            if (state.feed.items.isEmpty() && state.feedError.isNotBlank()) {
+                MarketEmptyState(
+                    title = state.feedError,
+                    actionText = stringResource(Res.string.retry),
+                    onAction = viewModel::retryFeed,
                     modifier = Modifier
                         .fillMaxSize()
-                        .scrollEndHaptic()
-                        .overScrollVertical()
-                        .nestedScroll(scrollBehavior.nestedScrollConnection),
-                    contentPadding = PaddingValues(
-                        start = PageHorizontalPadding,
-                        end = PageHorizontalPadding,
-                        top = topPadding + PageVerticalPadding,
-                        bottom = bottomPadding + PageVerticalPadding,
-                    ),
-                    horizontalArrangement = Arrangement.spacedBy(20.dp),
-                    flingBehavior = rememberCOUIFlingBehavior(),
-                ) {
-                    if (showUpdatesCard) {
-                        item(
-                            key = "updates",
-                            span = { GridItemSpan(maxLineSpan) },
-                        ) {
-                            var pendingCardVisible by remember { mutableStateOf(false) }
-                            LaunchedEffect(Unit) { pendingCardVisible = true }
-                            AnimatedVisibility(
-                                visible = pendingCardVisible,
-                                enter = fadeIn(tween(220)) +
-                                        expandVertically(tween(300), expandFrom = Alignment.Top),
-                            ) {
-                                PendingUpdatesCard(
-                                    updates = pendingUpdates,
-                                    onClick = onClickViewUpdates,
-                                    modifier = Modifier.padding(bottom = 20.dp),
-                                )
-                            }
-                        }
-                    }
-                    items(state.feed.items, key = { "feed-${it.rId.ifBlank { it.articleLink }}" }) { item ->
-                        FeaturedArticleCard(
-                            item = item,
-                            fullCoverOverlay = state.source.capabilities.todayFullCoverOverlay,
+                        .padding(innerPadding),
+                )
+                return@Crossfade
+            }
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(TodayGridMinCellWidth),
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = PageHorizontalPadding,
+                    end = PageHorizontalPadding,
+                    top = innerPadding.calculateTopPadding() + PageVerticalPadding,
+                    bottom = innerPadding.calculateBottomPadding() + PageVerticalPadding,
+                ),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                items(
+                    items = state.feed.items,
+                    key = { "feed-${it.rId.ifBlank { it.articleLink }}" },
+                ) { item ->
+                    FeaturedArticleCard(
+                        item = item,
+                        fullCoverOverlay = state.source.capabilities.todayFullCoverOverlay,
+                        modifier = Modifier.animateItem(placementSpec = null),
+                        onClick = { openArticleOrApp(item, onOpenArticle, onOpenApp) },
+                    )
+                }
+                if (state.feedLoading || state.feedLoadingMore) {
+                    item(
+                        key = "feed-loading",
+                        span = { GridItemSpan(maxLineSpan) },
+                    ) {
+                        Box(
                             modifier = Modifier
-                                .animateItem(placementSpec = null)
-                                .padding(bottom = 20.dp),
+                                .fillMaxWidth()
+                                .padding(vertical = 16.dp),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            openArticle(item, onClickArticle)
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(24.dp),
+                                strokeWidth = 2.5.dp,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
                         }
                     }
-                    if (state.feedLoading || state.feedLoadingMore) {
-                        item(
-                            key = "feed-loading",
-                            span = { GridItemSpan(maxLineSpan) },
-                        ) {
-                            Box(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                InfiniteProgressIndicator(size = 24.dp)
-                            }
-                        }
-                    }
-                    if (state.feedError.isNotBlank()) {
-                        item(
-                            key = "feed-error",
-                            span = { GridItemSpan(maxLineSpan) },
+                }
+                if (state.feedError.isNotBlank()) {
+                    item(
+                        key = "feed-error",
+                        span = { GridItemSpan(maxLineSpan) },
+                    ) {
+                        GlassCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = viewModel::retryFeed,
+                            contentPadding = PaddingValues(16.dp),
                         ) {
                             Text(
                                 text = state.feedError,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable(onClick = viewModel::retryFeed)
-                                    .padding(16.dp),
-                                color = COUITheme.colorScheme.labelSecondaryVariant,
-                                style = COUITheme.textStyles.bodyM.copy(lineHeight = 18.sp),
+                                modifier = Modifier.fillMaxWidth(),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodyMedium,
                                 textAlign = TextAlign.Center,
                             )
                         }
                     }
                 }
-                CouiVerticalScrollBar(
-                    gridState = listState,
-                    trackPadding = PaddingValues(top = topPadding, bottom = bottomPadding),
-                )
             }
         }
     }
 }
 
-private fun openArticle(item: TodayFeaturedItem, onClickArticle: (TodayArticle) -> Unit) {
-    val articleId = item.rId.ifBlank { return }
-    onClickArticle(
+private fun openArticleOrApp(
+    item: TodayFeaturedItem,
+    onOpenArticle: (TodayArticle) -> Unit,
+    onOpenApp: (MarketAppInfo) -> Unit,
+) {
+    val articleId = item.rId
+    if (articleId.isBlank()) {
+        val fallbackApp = item.app ?: item.apps.singleOrNull()
+        if (fallbackApp != null) onOpenApp(fallbackApp)
+        return
+    }
+    onOpenArticle(
         TodayArticle(
             rId = articleId,
             title = item.title,
@@ -264,97 +225,6 @@ private fun openArticle(item: TodayFeaturedItem, onClickArticle: (TodayArticle) 
             showCoverText = item.showCoverText,
         ),
     )
-}
-
-@Composable
-private fun PendingUpdatesCard(
-    updates: List<MarketAppInfo>,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val firstRow = remember(updates) { updates.filterIndexed { index, _ -> index % 2 == 0 } }
-    val secondRow = remember(updates) { updates.filterIndexed { index, _ -> index % 2 == 1 } }
-
-    BoxWithConstraints(modifier.fillMaxWidth()) {
-        val rowCapacity = ((maxWidth - 8.dp) / 80.dp).toInt().coerceAtLeast(1)
-        val fitsOneRow = updates.size <= rowCapacity
-        val singleRowLayout = updates.size <= rowCapacity * 2
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            cornerRadius = PaperCardRadius,
-            insideMargin = PaddingValues(0.dp),
-        ) {
-            Column(Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(end = 8.dp)
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = stringResource(Res.string.num_updates_pending, updates.size),
-                        color = COUITheme.colorScheme.labelPrimary,
-                        style = COUITheme.textStyles.headlineM.copy(lineHeight = 24.sp),
-                    )
-                    AppButton(
-                        text = stringResource(Res.string.view),
-                        onClick = onClick,
-                        minHeight = 34.dp,
-                        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                        colors = ButtonDefaults.buttonColorsPrimary(),
-                    )
-                }
-                Spacer(Modifier.height(1.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 16.dp),
-                ) {
-                    when {
-                        fitsOneRow -> StaticIconRow(updates)
-                        singleRowLayout -> ScrollingIconRow(updates, moveLeft = true)
-                        else -> Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
-                            ScrollingIconRow(firstRow, moveLeft = true)
-                            ScrollingIconRow(secondRow, moveLeft = false)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun StaticIconRow(
-    apps: List<MarketAppInfo>,
-    modifier: Modifier = Modifier,
-    iconSize: Dp = 64.dp,
-    itemWidth: Dp = 80.dp,
-    rowHeight: Dp = 64.dp,
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(rowHeight)
-            .padding(start = 16.dp - (itemWidth - iconSize) / 2),
-        horizontalArrangement = Arrangement.Start,
-    ) {
-        apps.forEach { app ->
-            Box(
-                modifier = Modifier.size(width = itemWidth, height = rowHeight),
-                contentAlignment = Alignment.Center,
-            ) {
-                AppIcon(
-                    url = app.icon,
-                    contentDescription = appDisplayName(app.displayName, app.source),
-                    size = iconSize,
-                )
-            }
-        }
-    }
 }
 
 @Composable
@@ -374,7 +244,7 @@ internal fun ScrollingIconRow(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .height(rowHeight)
+            .height(rowHeight),
     ) {
         val minLoopItems = ceil(maxWidth / itemWidth).toInt().coerceAtLeast(1)
         val loopApps = remember(apps, minLoopItems) {
@@ -391,7 +261,7 @@ internal fun ScrollingIconRow(
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
                 animation = tween(
-                    durationMillis = (loopApps.size * 2500).coerceAtLeast(12_000), // 调整速度
+                    durationMillis = (loopApps.size * 2500).coerceAtLeast(12_000),
                     easing = LinearEasing,
                 ),
             ),
@@ -414,18 +284,13 @@ internal fun ScrollingIconRow(
                         }
                     },
             ) {
-                loopApps.forEachIndexed { index, app ->
+                loopApps.forEach { app ->
                     Box(
                         modifier = Modifier.size(width = itemWidth, height = rowHeight),
-                        contentAlignment = Alignment.Center
+                        contentAlignment = Alignment.Center,
                     ) {
                         AppIcon(
                             url = app.icon,
-                            contentDescription = if (copyIndex == 0 && index < apps.size) {
-                                appDisplayName(app.displayName, app.source)
-                            } else {
-                                null
-                            },
                             size = iconSize,
                         )
                     }
@@ -458,14 +323,15 @@ internal fun AdaptiveAppIconRow(
             )
         } else {
             Row(
-                modifier = Modifier.fillMaxWidth().height(iconSize),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(iconSize),
                 horizontalArrangement = Arrangement.spacedBy(itemSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 apps.forEach { app ->
                     AppIcon(
                         url = app.icon,
-                        contentDescription = appDisplayName(app.displayName, app.source),
                         size = iconSize,
                     )
                 }
@@ -481,7 +347,7 @@ private fun FeaturedArticleCard(
     fullCoverOverlay: Boolean = false,
     onClick: () -> Unit,
 ) {
-    val fallbackColor = COUITheme.colorScheme.primary
+    val fallbackColor = MaterialTheme.colorScheme.primary
     var gradientColor by remember(item.coverImage, fallbackColor) { mutableStateOf(fallbackColor) }
     var coverRatio by remember(item.coverImage) { mutableStateOf<Float?>(null) }
     val app = item.app ?: item.apps.singleOrNull()
@@ -493,20 +359,17 @@ private fun FeaturedArticleCard(
                 Modifier.aspectRatio(coverRatio!!)
             } else {
                 Modifier.height(330.dp)
-            }
+            },
         )
 
-    Card(
+    GlassCard(
         modifier = modifier.fillMaxWidth(),
-        cornerRadius = PaperCardRadius,
-        insideMargin = PaddingValues(0.dp),
-        colors = CardDefaults.defaultColors(
-            color = gradientColor,
-            contentColor = COUITheme.colorScheme.onPrimary,
-        ),
+        cornerRadius = 22.dp,
+        containerColor = gradientColor,
+        borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f),
         onClick = onClick,
+        contentPadding = PaddingValues(0.dp),
     ) {
-        // 小米今日整卡覆盖：两行文案与应用行都叠加在封面上；其余来源保持两行文案覆盖 + 应用行附加
         if (fullCoverOverlay && hasCover) {
             Box(coverSizeModifier) {
                 FeaturedCoverImage(
@@ -517,7 +380,11 @@ private fun FeaturedArticleCard(
                 )
                 if (item.showCoverText) {
                     CoverScrim(gradientColor)
-                    Column(Modifier.fillMaxWidth().align(Alignment.BottomStart)) {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .align(Alignment.BottomStart),
+                    ) {
                         EditorialFeatureContent(item)
                         if (app != null) AppFeatureContent(app)
                     }
@@ -575,7 +442,7 @@ private fun FeaturedCoverImage(
         },
         showLoadingIndicator = true,
         loadingIndicatorAlignment = BiasAlignment(0f, -0.25f),
-        loadingIndicatorColor = COUITheme.colorScheme.onPrimary,
+        loadingIndicatorColor = MaterialTheme.colorScheme.onPrimary,
     )
 }
 
@@ -606,6 +473,7 @@ private fun EditorialFeatureContent(
         modifier = modifier
             .fillMaxWidth()
             .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         if (item.showTitleLabel) {
             FeatureLabel(todayAwardLabel(label, item.title, appName))
@@ -613,7 +481,6 @@ private fun EditorialFeatureContent(
         FeatureTitle(item.summary.ifBlank { item.title })
     }
 }
-
 
 @Composable
 private fun AppFeatureContent(
@@ -623,24 +490,21 @@ private fun AppFeatureContent(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(appBarColor ?: COUITheme.colorScheme.labelPrimary.copy(alpha = 0.10f))
+            .background(appBarColor ?: Color.Black.copy(alpha = 0.16f))
             .padding(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AppIcon(
             url = app.icon,
-            contentDescription = appDisplayName(app.displayName, app.source),
-            size = 48.dp,
+            size = 46.dp,
         )
         Column(Modifier.weight(1f)) {
             Text(
                 text = appDisplayName(app.displayName, app.source),
-                color = COUITheme.colorScheme.onPrimary,
-                style = COUITheme.textStyles.headlineXS.copy(
-                    fontWeight = FontWeight.Medium,
-                    lineHeight = 22.sp,
-                ),
+                color = MaterialTheme.colorScheme.onPrimary,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -653,13 +517,10 @@ private fun AppFeatureContent(
 private fun FeatureLabel(text: String) {
     Text(
         text = text,
-        color = COUITheme.colorScheme.onPrimary.copy(alpha = 0.6f),
-        style = COUITheme.textStyles.bodyM.copy(lineHeight = 16.sp),
+        color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.78f),
+        style = MaterialTheme.typography.labelMedium,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.graphicsLayer {
-            blendMode = BlendMode.Plus
-        }
     )
 }
 
@@ -667,9 +528,10 @@ private fun FeatureLabel(text: String) {
 private fun FeatureTitle(text: String) {
     Text(
         text = text,
-        color = COUITheme.colorScheme.onPrimary,
-        style = COUITheme.textStyles.headlineM.copy(lineHeight = 24.sp),
-        maxLines = 1,
+        color = MaterialTheme.colorScheme.onPrimary,
+        style = MaterialTheme.typography.titleLarge,
+        fontWeight = FontWeight.Bold,
+        maxLines = 2,
         overflow = TextOverflow.Ellipsis,
     )
 }
@@ -678,12 +540,9 @@ private fun FeatureTitle(text: String) {
 private fun FeatureSummary(text: String) {
     Text(
         text = text,
-        color = COUITheme.colorScheme.onPrimary.copy(alpha = 0.4f),
-        style = COUITheme.textStyles.bodyM.copy(lineHeight = 18.sp),
+        color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.76f),
+        style = MaterialTheme.typography.bodySmall,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.graphicsLayer {
-            blendMode = BlendMode.Plus
-        }
     )
 }

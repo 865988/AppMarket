@@ -2,10 +2,9 @@ package top.app.market.ui.navigation
 
 import top.app.market.domain.model.market.AppSource
 import kotlinx.serialization.Serializable
-import io.github.suqi8.coui.kmp.nav.core.NavKey
 
 @Serializable
-sealed interface Route : NavKey {
+sealed interface Route {
     @Serializable
     data object Main : Route
 

@@ -1,4 +1,4 @@
-﻿package top.app.market.viewmodel
+package top.app.market.viewmodel
 
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
@@ -69,6 +69,7 @@ class SearchViewModel(
     val downloadStates: StateFlow<Map<String, DownloadState>> = downloads.states
     private val pendingDownloads = mutableSetOf<String>()
     private var searchJob: Job? = null
+    private var inFlightKeyword: String = ""
 
     init {
         viewModelScope.launch { reloadHistory() }
@@ -110,6 +111,7 @@ class SearchViewModel(
         if (value.isBlank()) {
             searchJob?.cancel()
             searchJob = null
+            inFlightKeyword = ""
             _uiState.update {
                 it.copy(
                     keyword = value,
@@ -132,6 +134,7 @@ class SearchViewModel(
         // repopulates the just-cancelled search.
         searchJob?.cancel()
         searchJob = null
+        inFlightKeyword = ""
         _uiState.update {
             it.copy(
                 keyword = "",
@@ -156,7 +159,8 @@ class SearchViewModel(
 
     fun runSearch() {
         val keyword = _uiState.value.keyword.trim()
-        if (keyword.isBlank() || _uiState.value.loading) return
+        if (keyword.isBlank()) return
+        if (_uiState.value.loading && keyword == inFlightKeyword) return
         executeSearch(keyword, recordHistory = true, keepResults = keyword == _uiState.value.activeKeyword)
     }
 
@@ -168,6 +172,7 @@ class SearchViewModel(
 
     private fun executeSearch(keyword: String, recordHistory: Boolean, keepResults: Boolean) {
         searchJob?.cancel()
+        inFlightKeyword = keyword
         _uiState.update {
             it.copy(
                 loading = true,

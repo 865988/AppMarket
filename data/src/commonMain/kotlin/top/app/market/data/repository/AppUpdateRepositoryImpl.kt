@@ -25,6 +25,7 @@ private data class GitHubReleaseDto(
 @Serializable
 private data class GitHubAssetDto(
     val name: String? = null,
+    val size: Long = 0L,
     @SerialName("browser_download_url") val browserDownloadUrl: String? = null,
 )
 
@@ -52,27 +53,30 @@ class AppUpdateRepositoryImpl(
             return@withContext null
         }
 
-        val htmlUrl = releaseDto.htmlUrl.orEmpty()
+        val htmlUrl = releaseDto.htmlUrl.orEmpty().takeIf(::isTrustedGitHubUrl).orEmpty()
         var apkUrl = htmlUrl
+        var apkSize = 0L
+        var isDirectApk = false
         val assets = releaseDto.assets
         if (assets != null) {
             for (asset in assets) {
                 val name = asset.name.orEmpty()
                 if (name.endsWith(".apk", ignoreCase = true)) {
                     val downloadUrl = asset.browserDownloadUrl
-                    if (!downloadUrl.isNullOrBlank()) {
+                    if (!downloadUrl.isNullOrBlank() && isTrustedGitHubUrl(downloadUrl)) {
                         apkUrl = downloadUrl
+                        apkSize = asset.size.coerceAtLeast(0L)
+                        isDirectApk = true
                         break
                     }
                 }
             }
         }
-
-        val mirrorDownloadUrl = if (apkUrl.startsWith("http://") || apkUrl.startsWith("https://")) {
-            "$MIRROR_PREFIX$apkUrl"
-        } else {
-            apkUrl
+        if (apkUrl.isBlank()) {
+            throw MarketException("GitHub release does not contain a valid HTTPS download URL")
         }
+
+        val mirrorDownloadUrl = "$MIRROR_PREFIX$apkUrl"
 
         AppReleaseInfo(
             versionName = cleanRemoteVersion,
@@ -80,11 +84,17 @@ class AppUpdateRepositoryImpl(
             downloadUrl = apkUrl,
             mirrorDownloadUrl = mirrorDownloadUrl,
             htmlUrl = htmlUrl,
+            apkSize = apkSize,
+            isDirectApk = isDirectApk,
         )
     }
 
+    private fun isTrustedGitHubUrl(url: String): Boolean =
+        url.startsWith("https://github.com/", ignoreCase = true) ||
+            url.startsWith("https://objects.githubusercontent.com/", ignoreCase = true)
+
     companion object {
-        private const val GITHUB_API_URL = "https://api.github.com/repos/HSSkyBoy/AppMarket/releases/latest"
+        private const val GITHUB_API_URL = "https://api.github.com/repos/865988/AppMarket/releases/latest"
         private const val MIRROR_PREFIX = "https://gh-proxy.com/"
 
         internal fun isNewerVersion(remote: String, local: String): Boolean {

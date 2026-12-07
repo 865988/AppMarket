@@ -1,21 +1,29 @@
 package top.app.market.ui.screen
 
 import androidx.compose.animation.Crossfade
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
@@ -26,21 +34,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.offset
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.koinInject
 import top.app.market.domain.model.download.DownloadState
 import top.app.market.domain.model.market.MarketAppInfo
 import top.app.market.resources.Res
@@ -53,44 +63,20 @@ import top.app.market.resources.reserve
 import top.app.market.resources.search_hint
 import top.app.market.resources.search_history
 import top.app.market.resources.update
-import top.app.market.ui.component.AdaptiveTopAppBar
 import top.app.market.ui.component.AppRow
-import top.app.market.ui.component.CouiVerticalScrollBar
+import top.app.market.ui.component.GlassCard
+import top.app.market.ui.component.GlassChip
+import top.app.market.ui.component.GlassSearchBar
 import top.app.market.ui.component.LoadingBox
+import top.app.market.ui.component.MainTabScaffold
 import top.app.market.ui.component.MarketEmptyState
 import top.app.market.ui.component.PageHorizontalPadding
 import top.app.market.ui.component.PageVerticalPadding
-import top.app.market.ui.component.blur.LocalPageBackdrop
-import top.app.market.ui.component.blur.rememberBlurBackdrop
-import top.app.market.ui.component.blur.rememberMaterialBackdropProvider
-import top.app.market.ui.component.blur.rememberPopupMaterialBlur
 import top.app.market.ui.model.AppActionKind
 import top.app.market.ui.navigation.AppDetailPreloadManager
 import top.app.market.ui.util.installActionText
-import top.app.market.ui.util.rememberIsWideScreen
 import top.app.market.viewmodel.SearchUiState
 import top.app.market.viewmodel.SearchViewModel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.distinctUntilChanged
-import org.jetbrains.compose.resources.stringResource
-import org.koin.compose.koinInject
-import io.github.suqi8.coui.kmp.basic.COUIScrollBehavior
-import io.github.suqi8.coui.kmp.basic.CancelButton
-import io.github.suqi8.coui.kmp.basic.InputField
-import io.github.suqi8.coui.kmp.basic.Scaffold
-import io.github.suqi8.coui.kmp.basic.ScrollBehavior
-import io.github.suqi8.coui.kmp.basic.SearchBar
-import io.github.suqi8.coui.kmp.basic.SearchHistory
-import io.github.suqi8.coui.kmp.basic.SearchHistoryDefaults
-import io.github.suqi8.coui.kmp.blur.layerBackdrop
-import io.github.suqi8.coui.kmp.effect.LocalMaterialBackdrop
-import io.github.suqi8.coui.kmp.effect.LocalPopupMaterialBlur
-import io.github.suqi8.coui.kmp.theme.COUITheme
-import io.github.suqi8.coui.kmp.utils.overScrollVertical
-import io.github.suqi8.coui.kmp.utils.rememberCOUIFlingBehavior
-import io.github.suqi8.coui.kmp.utils.scrollEndHaptic
-import kotlin.math.roundToInt
 
 @Composable
 fun SearchTab(
@@ -136,46 +122,45 @@ fun SearchTab(
         if (state.searchEpoch > 0) listState.scrollToItem(0)
     }
 
-    val scrollBehavior = COUIScrollBehavior()
-    val isWideScreen = rememberIsWideScreen()
-    // 大标题折叠时把搜索框上方 12dp 收到 0；宽屏顶栏不折叠，恒为 0
-    val collapsingTopPadding = Modifier.collapsingTopPadding(
-        max = if (isWideScreen) 0.dp else 12.dp,
-        fraction = { scrollBehavior.state.collapsedFraction },
-    )
-    var searchExpanded by remember { mutableStateOf(false) }
-    val interactionSource = remember { MutableInteractionSource() }
-    val isFocused by interactionSource.collectIsFocusedAsState()
+    var searchFocused by remember { mutableStateOf(false) }
+    val searchActive = searchFocused || state.keyword.isNotEmpty()
     val focusManager = LocalFocusManager.current
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
     var handledFocusRequestId by remember { mutableIntStateOf(focusRequestId) }
 
-    LaunchedEffect(focusRequestId) {
-        if (isCurrentPage && focusRequestId != handledFocusRequestId) {
-            handledFocusRequestId = focusRequestId
-            searchExpanded = true
-            // Let InputField apply its expanded state before requesting focus. This is required by
-            // its Android 8 focus workaround, which temporarily disables the collapsed text field.
-            withFrameNanos { }
-            focusRequester.requestFocus()
-            keyboardController?.show()
-        }
-    }
-
-    // A search is "active" when the field is actually focused or a keyword is present (e.g. searched
-    // via a history chip, which does not focus the field). Using the real focus state (not the
-    // sticky `searchExpanded`, which only flips true on focus gain) keeps the cancel button and the
-    // Back gating from sticking after focus is lost.
-    val searchActive = isFocused || state.keyword.isNotEmpty()
     val dismissSearchInput: () -> Unit = {
         focusManager.clearFocus()
         keyboardController?.hide()
     }
     val cancelSearch: () -> Unit = {
         viewModel.clearSearch()
-        searchExpanded = false
         dismissSearchInput()
+    }
+
+    LaunchedEffect(focusRequestId, isCurrentPage) {
+        if (isCurrentPage && focusRequestId != handledFocusRequestId) {
+            handledFocusRequestId = focusRequestId
+            withFrameNanos { }
+            focusRequester.requestFocus()
+            keyboardController?.show()
+        }
+    }
+
+    // 滑动搜索结果列表时自动收起键盘，不退出搜索态
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.isScrollInProgress }
+            .distinctUntilChanged()
+            .collect { scrolling ->
+                if (scrolling) dismissSearchInput()
+            }
+    }
+
+    // 离开搜索页时收起键盘
+    LaunchedEffect(isCurrentPage) {
+        if (!isCurrentPage) {
+            dismissSearchInput()
+        }
     }
 
     // While a search is active, Back clears it first (taking priority over the pager's
@@ -187,124 +172,70 @@ fun SearchTab(
         onBackCompleted = cancelSearch,
     )
 
-    val backdrop = rememberBlurBackdrop()
-    val materialBackdrop = rememberMaterialBackdropProvider(backdrop)
-    val popupBlur = rememberPopupMaterialBlur(backdrop)
-    val blurActive = backdrop != null
-    val barColor = if (blurActive) Color.Transparent else COUITheme.colorScheme.backgroundWithCard
-
-    Scaffold(
-        topBar = {
-            CompositionLocalProvider(
-                LocalMaterialBackdrop provides materialBackdrop,
-                LocalPageBackdrop provides backdrop,
-                LocalPopupMaterialBlur provides popupBlur,
-            ) {
-                AdaptiveTopAppBar(
-                    title = stringResource(Res.string.nav_search),
-                    color = barColor,
-                    backdrop = backdrop.takeIf { blurActive },
-                    scrollBehavior = scrollBehavior,
-                    bottomContent = {
-                        SearchBar(
-                            inputField = {
-                                InputField(
-                                    query = state.keyword,
-                                    onQueryChange = viewModel::setKeyword,
-                                    onSearch = {
-                                        viewModel.runSearch()
-                                        dismissSearchInput()
-                                    },
-                                    expanded = searchExpanded,
-                                    onExpandedChange = { searchExpanded = it },
-                                    label = stringResource(Res.string.search_hint),
-                                    interactionSource = interactionSource,
-                                    modifier = Modifier.focusRequester(focusRequester),
-                                )
-                            },
-                            onExpandedChange = { expanded ->
-                                if (expanded) searchExpanded = true else cancelSearch()
-                            },
-                            expanded = searchActive,
-                            outsideEndAction = {
-                                CancelButton(
-                                    onClick = cancelSearch,
-                                    text = stringResource(Res.string.cancel),
-                                )
-                            },
-                            modifier = Modifier
-                                .padding(bottom = 6.dp)
-                                .then(collapsingTopPadding),
-                        ) {}
-                    },
-                )
-            }
+    MainTabScaffold(
+        title = stringResource(Res.string.nav_search),
+        bottomPadding = bottomPadding,
+        bottomContent = {
+            GlassSearchBar(
+                query = state.keyword,
+                onQueryChange = viewModel::setKeyword,
+                onSearch = {
+                    viewModel.runSearch()
+                    dismissSearchInput()
+                },
+                placeholder = stringResource(Res.string.search_hint),
+                cancelText = stringResource(Res.string.cancel),
+                onCancel = cancelSearch,
+                focusRequester = focusRequester,
+                onFocusChanged = { searchFocused = it },
+                modifier = Modifier
+                    .padding(horizontal = PageHorizontalPadding)
+                    .padding(bottom = 8.dp),
+            )
         },
     ) { innerPadding ->
-        val backdropModifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier
         val contentPadding = PaddingValues(
             start = PageHorizontalPadding,
             end = PageHorizontalPadding,
             top = innerPadding.calculateTopPadding() + PageVerticalPadding,
-            bottom = bottomPadding + PageVerticalPadding,
+            bottom = innerPadding.calculateBottomPadding() + PageVerticalPadding,
         )
-        val scrollPadding = PaddingValues(
-            top = innerPadding.calculateTopPadding(),
-            bottom = bottomPadding,
-        )
-        CompositionLocalProvider(
-            LocalPageBackdrop provides backdrop,
-            LocalPopupMaterialBlur provides popupBlur,
-        ) {
-            Box(Modifier.fillMaxHeight()) {
-                Crossfade(
-                    targetState = state.loading && state.results.isEmpty(),
-                    modifier = Modifier
+        Crossfade(
+            targetState = state.loading && state.results.isEmpty(),
+            modifier = Modifier.fillMaxSize(),
+            label = "search",
+        ) { fullScreenLoading ->
+            if (fullScreenLoading) {
+                LoadingBox(
+                    Modifier
                         .fillMaxSize()
-                        .then(backdropModifier),
-                    label = "search",
-                ) { fullScreenLoading ->
-                    if (fullScreenLoading) {
-                        LoadingBox(Modifier.fillMaxSize().padding(contentPadding))
-                    } else {
-                        SearchResultsList(
-                            state = state,
-                            listState = listState,
-                            downloadStates = downloadStates,
-                            contentPadding = contentPadding,
-                            scrollPadding = scrollPadding,
-                            scrollBehavior = scrollBehavior,
-                            viewModel = viewModel,
-                            onSearchHistory = { item ->
-                                viewModel.searchWith(item)
-                                dismissSearchInput()
-                            },
-                            onOpenDetail = onOpenDetail,
-                        )
-                    }
-                }
+                        .padding(contentPadding),
+                )
+            } else {
+                SearchResultsList(
+                    state = state,
+                    listState = listState,
+                    downloadStates = downloadStates,
+                    contentPadding = contentPadding,
+                    viewModel = viewModel,
+                    onSearchHistory = { item ->
+                        viewModel.searchWith(item)
+                        dismissSearchInput()
+                    },
+                    onOpenDetail = onOpenDetail,
+                )
             }
         }
     }
 }
 
-/** 顶部留白按 [fraction] 从 [max] 收到 0，在布局阶段求值，组合不订阅折叠进度。 */
-private fun Modifier.collapsingTopPadding(max: Dp, fraction: () -> Float): Modifier = layout { measurable, constraints ->
-    val extra = (max.toPx() * (1f - fraction())).roundToInt().coerceAtLeast(0)
-    val placeable = measurable.measure(constraints.offset(vertical = -extra))
-    layout(placeable.width, placeable.height + extra) {
-        placeable.place(0, extra)
-    }
-}
-
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SearchResultsList(
     state: SearchUiState,
     listState: LazyListState,
     downloadStates: State<Map<String, DownloadState>>,
     contentPadding: PaddingValues,
-    scrollPadding: PaddingValues,
-    scrollBehavior: ScrollBehavior,
     viewModel: SearchViewModel,
     onSearchHistory: (String) -> Unit,
     onOpenDetail: (MarketAppInfo) -> Unit,
@@ -314,57 +245,85 @@ private fun SearchResultsList(
     val openText = stringResource(Res.string.open)
     val reserveText = stringResource(Res.string.reserve)
     val noResults = stringResource(Res.string.no_results)
-    Box(modifier = Modifier.fillMaxSize()) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxSize()
-                .scrollEndHaptic()
-                .overScrollVertical()
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = contentPadding,
-            flingBehavior = rememberCOUIFlingBehavior(),
-        ) {
-            // Compact spinner only for a re-search (results present) — a fresh search uses the centered
-            // full-screen one; the gate also prevents a stray spinner mid-Crossfade (loading true, no results).
-            if (state.loading && state.results.isNotEmpty()) item(key = "loading") { LoadingBox() }
-            if (state.errorMessage.isNotEmpty()) {
-                item(key = "error") {
-                    MarketEmptyState(
-                        title = state.errorMessage,
-                        modifier = if (state.results.isEmpty()) {
-                            Modifier.fillParentMaxHeight(0.75f)
-                        } else {
-                            Modifier.fillMaxWidth().padding(vertical = 16.dp)
-                        },
-                    )
-                }
-            } else if (state.showNoResults) {
-                item(key = "empty") {
-                    MarketEmptyState(
-                        title = noResults,
-                        modifier = Modifier.fillParentMaxHeight(0.75f),
-                    )
-                }
-            }
 
-            if (state.results.isEmpty() && state.keyword.isBlank() && state.history.isNotEmpty()) {
-                item(key = "history") {
-                    SearchHistory(
-                        title = stringResource(Res.string.search_history),
-                        items = state.history,
-                        onItemClick = onSearchHistory,
-                        onClear = viewModel::clearHistory,
-                        maxLinesFolded = 2,
-                        clearContentDescription = stringResource(Res.string.clear_history),
-                        insideMargin = PaddingValues(
-                            top = SearchHistoryDefaults.TopPadding,
-                            bottom = SearchHistoryDefaults.BottomPadding,
-                        ),
-                    )
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = contentPadding,
+    ) {
+        if (state.loading && state.results.isNotEmpty()) {
+            item(key = "loading") { LoadingBox() }
+        }
+        if (state.errorMessage.isNotEmpty()) {
+            item(key = "error") {
+                MarketEmptyState(
+                    title = state.errorMessage,
+                    modifier = if (state.results.isEmpty()) {
+                        Modifier.fillParentMaxHeight(0.75f)
+                    } else {
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 16.dp)
+                    },
+                )
+            }
+        } else if (state.showNoResults) {
+            item(key = "empty") {
+                MarketEmptyState(
+                    title = noResults,
+                    modifier = Modifier.fillParentMaxHeight(0.75f),
+                )
+            }
+        }
+
+        if (state.results.isEmpty() && state.keyword.isBlank() && state.history.isNotEmpty()) {
+            item(key = "history") {
+                GlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(16.dp),
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = stringResource(Res.string.search_history),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            IconButton(
+                                onClick = viewModel::clearHistory,
+                                modifier = Modifier.size(32.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.DeleteOutline,
+                                    contentDescription = stringResource(Res.string.clear_history),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            state.history.forEach { query ->
+                                GlassChip(
+                                    label = query,
+                                    selected = false,
+                                    onClick = { onSearchHistory(query) },
+                                )
+                            }
+                        }
+                    }
                 }
             }
+        }
 
         items(state.results, key = { it.app.packageName }) { item ->
             val app = item.app
@@ -387,19 +346,14 @@ private fun SearchResultsList(
                 onAction = { viewModel.onAction(item) },
                 onResumeDownload = { viewModel.download(app, item.actionKind == AppActionKind.UPDATE) },
                 onInstallDownloaded = viewModel::installDownloaded,
-                onCancel = viewModel::cancelDownload,
+                onCancel = { viewModel.cancelDownload(packageName) },
                 showSearchTags = true,
                 showSourceTag = state.sources.size > 1,
             )
         }
 
-            if (state.loadingMore) {
-                item(key = "loadmore") { LoadingBox() }
-            }
+        if (state.loadingMore) {
+            item(key = "loadmore") { LoadingBox() }
         }
-        CouiVerticalScrollBar(
-            listState = listState,
-            trackPadding = scrollPadding,
-        )
     }
 }

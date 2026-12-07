@@ -6,4 +6,6 @@ data class AppReleaseInfo(
     val downloadUrl: String,
     val mirrorDownloadUrl: String,
     val htmlUrl: String,
+    val apkSize: Long = 0L,
+    val isDirectApk: Boolean = false,
 )

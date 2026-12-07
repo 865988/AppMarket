@@ -59,3 +59,17 @@ enum class ThemeColorSpec(val key: String) {
         }
     }
 }
+
+enum class MorandiThemePreset(val key: String, val displayName: String) {
+    MIST_BLUE("mist_blue", "雾霭蓝"),
+    SAGE_GREEN("sage_green", "鼠尾草绿"),
+    BLUSH_ROSE("blush_rose", "干枯玫瑰"),
+    LAVENDER_MIST("lavender_mist", "丁香紫"),
+    OAT_MILK("oat_milk", "燕麦拿铁"),
+    SEA_SALT("sea_salt", "海盐薄荷");
+
+    companion object {
+        fun fromKey(key: String?): MorandiThemePreset =
+            entries.firstOrNull { it.key == key } ?: MIST_BLUE
+    }
+}

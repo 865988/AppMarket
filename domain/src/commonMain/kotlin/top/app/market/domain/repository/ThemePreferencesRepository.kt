@@ -1,6 +1,7 @@
 package top.app.market.domain.repository
 
 import kotlinx.coroutines.flow.StateFlow
+import top.app.market.domain.model.theme.MorandiThemePreset
 import top.app.market.domain.model.theme.ThemeColorMode
 import top.app.market.domain.model.theme.ThemeColorSource
 import top.app.market.domain.model.theme.ThemeColorSpec
@@ -28,6 +29,11 @@ interface ThemePreferencesRepository {
 
     val amoledDark: StateFlow<Boolean>
 
+    val morandiPreset: StateFlow<MorandiThemePreset>
+    val glassBlurDp: StateFlow<Float>
+    val glassCardOpacity: StateFlow<Float>
+    val customWallpaperPath: StateFlow<String>
+
     suspend fun setEnableBlur(value: Boolean)
     suspend fun setEnableFloatingBottomBar(value: Boolean)
     suspend fun setEnableFloatingBottomBarBlur(value: Boolean)
@@ -43,4 +49,8 @@ interface ThemePreferencesRepository {
     suspend fun setPaletteStyle(value: ThemePaletteStyle)
     suspend fun setColorSpec(value: ThemeColorSpec)
     suspend fun setAmoledDark(value: Boolean)
+    suspend fun setMorandiPreset(value: MorandiThemePreset)
+    suspend fun setGlassBlurDp(value: Float)
+    suspend fun setGlassCardOpacity(value: Float)
+    suspend fun setCustomWallpaperPath(value: String)
 }

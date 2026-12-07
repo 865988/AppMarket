@@ -1,22 +1,37 @@
 package top.app.market.ui.screen
 
 import androidx.compose.animation.Crossfade
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -26,7 +41,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -48,52 +62,37 @@ import top.app.market.resources.app_list_permission_refresh_hint
 import top.app.market.resources.app_list_permission_required
 import top.app.market.resources.cancel
 import top.app.market.resources.copy_package_name
+import top.app.market.resources.game_category_all
 import top.app.market.resources.go_to_settings
 import top.app.market.resources.installed_apps
 import top.app.market.resources.installed_apps_count
 import top.app.market.resources.installed_apps_empty
 import top.app.market.resources.installed_apps_search_hint
 import top.app.market.resources.more_options
+import top.app.market.resources.nav_apps
 import top.app.market.resources.open
 import top.app.market.resources.package_name_copied
 import top.app.market.resources.retry
-import top.app.market.resources.show_system_apps
 import top.app.market.resources.system_app_tag
 import top.app.market.resources.uninstall
 import top.app.market.resources.update_check_failed
 import top.app.market.ui.component.AppIcon
-import top.app.market.ui.component.AppTextButton
-import top.app.market.ui.component.CardSegmentContainer
-import top.app.market.ui.component.CouiVerticalScrollBar
+import top.app.market.ui.component.GlassCard
+import top.app.market.ui.component.GlassChip
+import top.app.market.ui.component.GlassSearchBar
 import top.app.market.ui.component.LoadingBox
 import top.app.market.ui.component.MarketEmptyState
 import top.app.market.ui.component.MarketScaffold
 import top.app.market.ui.component.PageHorizontalPadding
 import top.app.market.ui.component.PageVerticalPadding
+import top.app.market.ui.component.SmallTagBadge
 import top.app.market.viewmodel.InstalledAppsViewModel
-import io.github.suqi8.coui.kmp.basic.Card
-import io.github.suqi8.coui.kmp.basic.CardListGroup
-import io.github.suqi8.coui.kmp.basic.DropdownImpl
-import io.github.suqi8.coui.kmp.basic.Icon
-import io.github.suqi8.coui.kmp.basic.IconButton
-import io.github.suqi8.coui.kmp.basic.ListPopupColumn
-import io.github.suqi8.coui.kmp.basic.PopupPositionProvider
-import io.github.suqi8.coui.kmp.basic.Text
-import io.github.suqi8.coui.kmp.basic.TopAppBarSearchBar
-import io.github.suqi8.coui.kmp.basic.rememberTopAppBarSearchState
-import io.github.suqi8.coui.kmp.basic.topAppBarSearchContent
-import io.github.suqi8.coui.kmp.basic.topAppBarSearchResults
-import io.github.suqi8.coui.kmp.icon.COUIIcons
-import io.github.suqi8.coui.kmp.icon.extended.More
-import io.github.suqi8.coui.kmp.overlay.OverlayListPopup
-import io.github.suqi8.coui.kmp.preference.SwitchPreference
-import io.github.suqi8.coui.kmp.theme.COUITheme
-import io.github.suqi8.coui.kmp.utils.overScrollVertical
-import io.github.suqi8.coui.kmp.utils.rememberCOUIFlingBehavior
-import io.github.suqi8.coui.kmp.utils.scrollEndHaptic
 
 private enum class InstalledAppsContent { Loading, PermissionRequired, Error, List }
 
+private enum class InstalledAppFilter { USER, ALL, SYSTEM }
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun InstalledAppsScreen(
     viewModel: InstalledAppsViewModel,
@@ -103,23 +102,35 @@ fun InstalledAppsScreen(
     val uiPlatform = koinInject<UiPlatform>()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val copiedToast = stringResource(Res.string.package_name_copied)
-    var searchExpanded by rememberSaveable { mutableStateOf(false) }
-    val searchActive = searchExpanded && !state.appListPermissionRequired
-    val searchState = rememberTopAppBarSearchState(active = searchActive)
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val listState = rememberLazyListState()
-    val resultsListState = rememberLazyListState()
+
+    var filter by rememberSaveable {
+        mutableStateOf(if (state.showSystemApps) InstalledAppFilter.ALL else InstalledAppFilter.USER)
+    }
+    var isRefreshing by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.appListPermissionRequired) {
-        if (state.appListPermissionRequired && searchExpanded) {
-            searchExpanded = false
+        if (state.appListPermissionRequired && state.query.isNotEmpty()) {
             viewModel.setQuery("")
         }
     }
 
+    LaunchedEffect(state.loading, state.apps, state.loadFailed, state.appListPermissionRequired) {
+        if (!state.loading) {
+            isRefreshing = false
+        }
+    }
+
+    val displayedApps = remember(state.apps, filter) {
+        when (filter) {
+            InstalledAppFilter.SYSTEM -> state.apps.filter { it.isSystemApp }
+            InstalledAppFilter.USER, InstalledAppFilter.ALL -> state.apps
+        }
+    }
+
     val dismissSearch: () -> Unit = {
-        searchExpanded = false
         viewModel.setQuery("")
         focusManager.clearFocus()
         keyboardController?.hide()
@@ -127,7 +138,7 @@ fun InstalledAppsScreen(
     val searchNavState = rememberNavigationEventState(NavigationEventInfo.None)
     NavigationBackHandler(
         state = searchNavState,
-        isBackEnabled = searchActive,
+        isBackEnabled = state.query.isNotEmpty() && !state.appListPermissionRequired,
         onBackCompleted = dismissSearch,
     )
 
@@ -137,36 +148,75 @@ fun InstalledAppsScreen(
     MarketScaffold(
         title = stringResource(Res.string.installed_apps),
         onBack = onBack,
-        searchState = searchState,
-        bottomContent = {
-            if (!state.appListPermissionRequired) {
-                TopAppBarSearchBar(
-                    query = state.query,
-                    onQueryChange = viewModel::setQuery,
-                    expanded = searchExpanded,
-                    onExpandedChange = { expanded ->
-                        if (expanded) searchExpanded = true else dismissSearch()
-                    },
-                    cancelText = cancelLabel,
-                    onSearch = {
-                        focusManager.clearFocus()
-                        keyboardController?.hide()
-                    },
-                    label = searchHint,
-                )
+        bottomContent = if (!state.appListPermissionRequired) {
+            {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = PageHorizontalPadding)
+                        .padding(bottom = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    GlassSearchBar(
+                        query = state.query,
+                        onQueryChange = viewModel::setQuery,
+                        onSearch = {
+                            focusManager.clearFocus()
+                            keyboardController?.hide()
+                        },
+                        placeholder = searchHint,
+                        cancelText = cancelLabel,
+                        onCancel = dismissSearch,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        GlassChip(
+                            label = stringResource(Res.string.nav_apps),
+                            selected = filter == InstalledAppFilter.USER,
+                            onClick = {
+                                filter = InstalledAppFilter.USER
+                                viewModel.setShowSystemApps(false)
+                            },
+                        )
+                        GlassChip(
+                            label = stringResource(Res.string.game_category_all),
+                            selected = filter == InstalledAppFilter.ALL,
+                            onClick = {
+                                filter = InstalledAppFilter.ALL
+                                viewModel.setShowSystemApps(true)
+                            },
+                        )
+                        GlassChip(
+                            label = stringResource(Res.string.system_app_tag),
+                            selected = filter == InstalledAppFilter.SYSTEM,
+                            onClick = {
+                                filter = InstalledAppFilter.SYSTEM
+                                viewModel.setShowSystemApps(true)
+                            },
+                        )
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            text = stringResource(Res.string.installed_apps_count, displayedApps.size),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
+                }
             }
+        } else {
+            null
         },
-    ) { innerPadding, backdropModifier, scrollBehavior ->
+    ) { innerPadding ->
         val layoutDirection = LocalLayoutDirection.current
         val contentPadding = PaddingValues(
-            start = innerPadding.calculateStartPadding(layoutDirection),
-            end = innerPadding.calculateEndPadding(layoutDirection),
+            start = innerPadding.calculateStartPadding(layoutDirection) + PageHorizontalPadding,
+            end = innerPadding.calculateEndPadding(layoutDirection) + PageHorizontalPadding,
             top = innerPadding.calculateTopPadding() + PageVerticalPadding,
             bottom = innerPadding.calculateBottomPadding() + PageVerticalPadding,
-        )
-        val scrollPadding = PaddingValues(
-            top = innerPadding.calculateTopPadding(),
-            bottom = innerPadding.calculateBottomPadding(),
         )
         val contentState = when {
             state.loading -> InstalledAppsContent.Loading
@@ -174,166 +224,93 @@ fun InstalledAppsScreen(
             state.loadFailed -> InstalledAppsContent.Error
             else -> InstalledAppsContent.List
         }
+
         Crossfade(
             targetState = contentState,
             modifier = Modifier
                 .fillMaxSize()
-                .background(COUITheme.colorScheme.backgroundWithCard)
-                .then(backdropModifier),
+                .navigationBarsPadding(),
             label = "installed-apps",
         ) { target ->
             when (target) {
-                InstalledAppsContent.Loading -> LoadingBox(Modifier.fillMaxSize().padding(contentPadding))
+                InstalledAppsContent.Loading -> LoadingBox(
+                    modifier = Modifier.fillMaxSize().padding(contentPadding),
+                )
+
                 InstalledAppsContent.PermissionRequired -> Box(
                     modifier = Modifier.fillMaxSize().padding(contentPadding),
                     contentAlignment = Alignment.Center,
                 ) {
                     Column(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         MarketEmptyState(
                             title = stringResource(Res.string.app_list_permission_required),
                             subtitle = stringResource(Res.string.app_list_permission_refresh_hint),
                             actionText = stringResource(Res.string.go_to_settings),
-                            onActionClick = { uiPlatform.openAppSettings() },
+                            onAction = { uiPlatform.openAppSettings() },
                         )
-                        AppTextButton(
-                            text = stringResource(Res.string.retry),
-                            onClick = { viewModel.reload() },
-                        )
+                        TextButton(onClick = { viewModel.reload() }) {
+                            Text(
+                                text = stringResource(Res.string.retry),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
                     }
                 }
 
                 InstalledAppsContent.Error -> MarketEmptyState(
                     title = stringResource(Res.string.update_check_failed),
                     actionText = stringResource(Res.string.retry),
-                    onActionClick = { viewModel.reload() },
+                    onAction = { viewModel.reload() },
                     modifier = Modifier.fillMaxSize().padding(contentPadding),
                 )
 
-                InstalledAppsContent.List -> Box(modifier = Modifier.fillMaxSize()) {
-                    if (searchState.isContentVisible) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .topAppBarSearchContent(searchState),
-                        ) {
-                            LazyColumn(
-                                state = listState,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .scrollEndHaptic()
-                                    .overScrollVertical()
-                                    .nestedScroll(scrollBehavior.nestedScrollConnection),
-                                contentPadding = contentPadding,
-                                flingBehavior = rememberCOUIFlingBehavior(),
-                            ) {
-                                item(key = "filter") {
-                                    Card(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = PageHorizontalPadding)
-                                            .padding(bottom = 12.dp),
-                                    ) {
-                                        CardListGroup {
-                                            item(key = "show-system-apps") {
-                                                SwitchPreference(
-                                                    title = stringResource(Res.string.show_system_apps),
-                                                    summary = stringResource(Res.string.installed_apps_count, state.apps.size),
-                                                    checked = state.showSystemApps,
-                                                    onCheckedChange = viewModel::setShowSystemApps,
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                                if (state.apps.isEmpty()) {
-                                    item(key = "empty") {
-                                        MarketEmptyState(
-                                            title = stringResource(Res.string.installed_apps_empty),
-                                            modifier = Modifier.fillParentMaxHeight(0.75f),
-                                        )
-                                    }
-                                } else {
-                                    itemsIndexed(
-                                        items = state.apps,
-                                        key = { _, pkg -> pkg.packageName },
-                                    ) { index, pkg ->
-                                        CardSegmentContainer(
-                                            isFirst = index == 0,
-                                            isLast = index == state.apps.lastIndex,
-                                            dividerStartPadding = 78.dp,
-                                            modifier = Modifier.animateItem(placementSpec = null),
-                                        ) {
-                                            InstalledAppRow(
-                                                pkg = pkg,
-                                                onOpenDetail = { onOpenDetail(pkg, state.preferredSource) },
-                                                onOpenApp = { viewModel.openApp(pkg) },
-                                                onCopyPackageName = { viewModel.copyPackageName(pkg, copiedToast) },
-                                                onUninstall = { viewModel.uninstallApp(pkg) },
-                                            )
-                                        }
-                                    }
-                                }
+                InstalledAppsContent.List -> PullToRefreshBox(
+                    isRefreshing = isRefreshing,
+                    onRefresh = {
+                        isRefreshing = true
+                        viewModel.reload(showLoading = false)
+                    },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(top = innerPadding.calculateTopPadding()),
+                ) {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            start = innerPadding.calculateStartPadding(layoutDirection) + PageHorizontalPadding,
+                            end = innerPadding.calculateEndPadding(layoutDirection) + PageHorizontalPadding,
+                            top = PageVerticalPadding,
+                            bottom = innerPadding.calculateBottomPadding() + PageVerticalPadding,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        if (displayedApps.isEmpty()) {
+                            item(key = "empty") {
+                                MarketEmptyState(
+                                    title = stringResource(Res.string.installed_apps_empty),
+                                    modifier = Modifier.fillParentMaxHeight(0.75f),
+                                )
                             }
-                            CouiVerticalScrollBar(
-                                listState = listState,
-                                trackPadding = scrollPadding,
-                            )
-                        }
-                    }
-
-                    if (searchState.isResultsVisible) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .topAppBarSearchResults(searchState),
-                        ) {
-                            LazyColumn(
-                                state = resultsListState,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .scrollEndHaptic()
-                                    .overScrollVertical()
-                                    .nestedScroll(scrollBehavior.nestedScrollConnection),
-                                contentPadding = contentPadding,
-                                flingBehavior = rememberCOUIFlingBehavior(),
-                            ) {
-                                if (state.apps.isEmpty()) {
-                                    item(key = "search-empty") {
-                                        MarketEmptyState(
-                                            title = stringResource(Res.string.installed_apps_empty),
-                                            modifier = Modifier.fillParentMaxHeight(0.75f),
-                                        )
-                                    }
-                                } else {
-                                    itemsIndexed(
-                                        items = state.apps,
-                                        key = { _, pkg -> "result-${pkg.packageName}" },
-                                    ) { index, pkg ->
-                                        CardSegmentContainer(
-                                            isFirst = index == 0,
-                                            isLast = index == state.apps.lastIndex,
-                                            dividerStartPadding = 78.dp,
-                                            modifier = Modifier.animateItem(placementSpec = null),
-                                        ) {
-                                            InstalledAppRow(
-                                                pkg = pkg,
-                                                onOpenDetail = { onOpenDetail(pkg, state.preferredSource) },
-                                                onOpenApp = { viewModel.openApp(pkg) },
-                                                onCopyPackageName = { viewModel.copyPackageName(pkg, copiedToast) },
-                                                onUninstall = { viewModel.uninstallApp(pkg) },
-                                            )
-                                        }
-                                    }
-                                }
+                        } else {
+                            items(
+                                items = displayedApps,
+                                key = { pkg -> pkg.packageName },
+                            ) { pkg ->
+                                InstalledAppRow(
+                                    pkg = pkg,
+                                    onOpenDetail = { onOpenDetail(pkg, state.preferredSource) },
+                                    onOpenApp = { viewModel.openApp(pkg) },
+                                    onCopyPackageName = { viewModel.copyPackageName(pkg, copiedToast) },
+                                    onUninstall = { viewModel.uninstallApp(pkg) },
+                                    modifier = Modifier.animateItem(placementSpec = null),
+                                )
                             }
-                            CouiVerticalScrollBar(
-                                listState = resultsListState,
-                                trackPadding = scrollPadding,
-                            )
                         }
                     }
                 }
@@ -349,109 +326,134 @@ private fun InstalledAppRow(
     onOpenApp: () -> Unit,
     onCopyPackageName: () -> Unit,
     onUninstall: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val label = pkg.displayName.ifBlank { pkg.packageName }
-    val versionLine = buildString {
+    val versionLine = remember(pkg.versionName, pkg.versionCode) {
         if (pkg.versionName.isNotBlank()) {
-            append(pkg.versionName)
-            append(" (")
-            append(pkg.versionCode)
-            append(')')
+            "${pkg.versionName} (${pkg.versionCode})"
         } else {
-            append(pkg.versionCode)
-        }
-        if (pkg.isSystemApp) {
-            append(" · ")
-            append(stringResource(Res.string.system_app_tag))
+            pkg.versionCode.toString()
         }
     }
     var showMenu by remember { mutableStateOf(false) }
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onOpenDetail)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    GlassCard(
+        modifier = modifier.fillMaxWidth(),
+        onClick = onOpenDetail,
+        contentPadding = PaddingValues(14.dp),
     ) {
-        AppIcon(
-            url = installedAppIconUri(pkg.packageName),
-            contentDescription = label,
-            size = 48.dp,
-        )
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = label,
-                style = COUITheme.textStyles.headlineXS,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            AppIcon(
+                url = installedAppIconUri(pkg.packageName),
+                size = 48.dp,
             )
-            Text(
-                text = pkg.packageName,
-                style = COUITheme.textStyles.bodyM,
-                color = COUITheme.colorScheme.labelSecondaryVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = versionLine,
-                style = COUITheme.textStyles.bodyS,
-                color = COUITheme.colorScheme.labelSecondaryVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Box {
-            IconButton(
-                onClick = { showMenu = true },
-                holdDownState = showMenu,
-                minHeight = 36.dp,
-                minWidth = 36.dp,
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Icon(
-                    imageVector = COUIIcons.More,
-                    contentDescription = stringResource(Res.string.more_options),
-                    tint = COUITheme.colorScheme.labelTertiary,
-                    modifier = Modifier.size(20.dp),
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (pkg.isSystemApp) {
+                        SmallTagBadge(
+                            text = stringResource(Res.string.system_app_tag),
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                    }
+                }
+                Text(
+                    text = pkg.packageName,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = versionLine,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-            OverlayListPopup(
-                show = showMenu,
-                alignment = PopupPositionProvider.Align.End,
-                onDismissRequest = { showMenu = false },
-            ) {
-                ListPopupColumn {
-                    DropdownImpl(
-                        text = stringResource(Res.string.open),
-                        optionSize = 3,
-                        isSelected = false,
-                        index = 0,
-                        onSelectedIndexChange = {
+            Box {
+                IconButton(
+                    onClick = { showMenu = true },
+                    modifier = Modifier.size(36.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.MoreVert,
+                        contentDescription = stringResource(Res.string.more_options),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                DropdownMenu(
+                    expanded = showMenu,
+                    onDismissRequest = { showMenu = false },
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = RoundedCornerShape(16.dp),
+                ) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(Res.string.open)) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                        onClick = {
                             showMenu = false
                             onOpenApp()
                         },
                     )
-                    DropdownImpl(
-                        text = stringResource(Res.string.copy_package_name),
-                        optionSize = 3,
-                        isSelected = false,
-                        index = 1,
-                        onSelectedIndexChange = {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(Res.string.copy_package_name)) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.ContentCopy,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                        onClick = {
                             showMenu = false
                             onCopyPackageName()
                         },
                     )
-                    DropdownImpl(
-                        text = stringResource(Res.string.uninstall),
-                        optionSize = 3,
-                        isSelected = false,
-                        index = 2,
-                        onSelectedIndexChange = {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = stringResource(Res.string.uninstall),
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteOutline,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                        onClick = {
                             showMenu = false
                             onUninstall()
                         },

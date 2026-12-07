@@ -1,31 +1,33 @@
 package top.app.market.ui.screen
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import org.jetbrains.compose.resources.stringResource
 import top.app.market.domain.model.update.IgnoredUpdate
 import top.app.market.resources.Res
 import top.app.market.resources.ignored_apps
@@ -36,21 +38,14 @@ import top.app.market.resources.restore
 import top.app.market.resources.system_app_tag
 import top.app.market.ui.component.AppCompactButton
 import top.app.market.ui.component.AppIcon
-import top.app.market.ui.component.CardSegmentContainer
-import top.app.market.ui.component.CouiVerticalScrollBar
+import top.app.market.ui.component.GlassCard
+import top.app.market.ui.component.GlassSectionTitle
 import top.app.market.ui.component.MarketScaffold
 import top.app.market.ui.component.PageHorizontalPadding
 import top.app.market.ui.component.PageVerticalPadding
-import top.app.market.ui.component.SectionTitle
+import top.app.market.ui.component.SmallTagBadge
 import top.app.market.ui.util.appDisplayName
 import top.app.market.viewmodel.IgnoredAppsViewModel
-import org.jetbrains.compose.resources.stringResource
-import io.github.suqi8.coui.kmp.basic.Card
-import io.github.suqi8.coui.kmp.basic.Text
-import io.github.suqi8.coui.kmp.theme.COUITheme
-import io.github.suqi8.coui.kmp.utils.overScrollVertical
-import io.github.suqi8.coui.kmp.utils.rememberCOUIFlingBehavior
-import io.github.suqi8.coui.kmp.utils.scrollEndHaptic
 
 @Composable
 fun IgnoredAppsScreen(
@@ -65,55 +60,49 @@ fun IgnoredAppsScreen(
     val systemTag = stringResource(Res.string.system_app_tag)
     val listState = rememberLazyListState()
 
-    MarketScaffold(title = stringResource(Res.string.ignored_apps), onBack = onBack) { innerPadding, backdropModifier, scrollBehavior ->
+    MarketScaffold(
+        title = stringResource(Res.string.ignored_apps),
+        onBack = onBack,
+    ) { innerPadding ->
         val layoutDirection = LocalLayoutDirection.current
-        Box(modifier = Modifier.fillMaxSize()) {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .then(backdropModifier)
-                    .scrollEndHaptic()
-                    .overScrollVertical()
-                    .nestedScroll(scrollBehavior.nestedScrollConnection),
-                flingBehavior = rememberCOUIFlingBehavior(),
-                contentPadding = PaddingValues(
-                    start = innerPadding.calculateStartPadding(layoutDirection),
-                    end = innerPadding.calculateEndPadding(layoutDirection),
-                    top = innerPadding.calculateTopPadding() + PageVerticalPadding,
-                    bottom = innerPadding.calculateBottomPadding() + PageVerticalPadding,
-                ),
-            ) {
-                ignoredSection(
-                    title = permanentTitle,
-                    entries = state.permanent,
-                    emptyHint = emptyHint,
-                    systemTag = systemTag,
-                    isFirst = true,
-                    onOpenDetail = onOpenDetail,
-                    onRestore = { viewModel.removePermanent(it.packageName) },
-                )
-                ignoredSection(
-                    title = onceTitle,
-                    entries = state.once,
-                    emptyHint = emptyHint,
-                    systemTag = systemTag,
-                    onOpenDetail = onOpenDetail,
-                    onRestore = { viewModel.removeOnce(it.packageName) },
-                )
-            }
-            CouiVerticalScrollBar(
-                listState = listState,
-                trackPadding = PaddingValues(
-                    top = innerPadding.calculateTopPadding(),
-                    bottom = innerPadding.calculateBottomPadding(),
-                ),
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .navigationBarsPadding(),
+            contentPadding = PaddingValues(
+                start = innerPadding.calculateStartPadding(layoutDirection) + PageHorizontalPadding,
+                end = innerPadding.calculateEndPadding(layoutDirection) + PageHorizontalPadding,
+                top = innerPadding.calculateTopPadding() + PageVerticalPadding,
+                bottom = innerPadding.calculateBottomPadding() + PageVerticalPadding,
+            ),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            ignoredSection(
+                keyPrefix = "permanent",
+                title = permanentTitle,
+                entries = state.permanent,
+                emptyHint = emptyHint,
+                systemTag = systemTag,
+                isFirst = true,
+                onOpenDetail = onOpenDetail,
+                onRestore = { viewModel.removePermanent(it.packageName) },
+            )
+            ignoredSection(
+                keyPrefix = "once",
+                title = onceTitle,
+                entries = state.once,
+                emptyHint = emptyHint,
+                systemTag = systemTag,
+                onOpenDetail = onOpenDetail,
+                onRestore = { viewModel.removeOnce(it.packageName) },
             )
         }
     }
 }
 
 private fun LazyListScope.ignoredSection(
+    keyPrefix: String,
     title: String,
     entries: List<IgnoredUpdate>,
     emptyHint: String,
@@ -122,35 +111,39 @@ private fun LazyListScope.ignoredSection(
     onRestore: (IgnoredUpdate) -> Unit,
     isFirst: Boolean = false,
 ) {
-    item(key = "title-$title") {
-        SectionTitle(text = title, topPadding = if (isFirst) 0.dp else 20.dp)
+    item(key = "title-$keyPrefix") {
+        Column {
+            if (!isFirst) {
+                Spacer(Modifier.height(8.dp))
+            }
+            GlassSectionTitle(text = title)
+        }
     }
     if (entries.isEmpty()) {
-        item(key = "card-$title") {
-            Card(modifier = Modifier.fillMaxWidth().padding(horizontal = PageHorizontalPadding)) {
+        item(key = "empty-$keyPrefix") {
+            GlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(16.dp),
+            ) {
                 Text(
                     text = emptyHint,
-                    color = COUITheme.colorScheme.labelSecondaryVariant,
-                    style = COUITheme.textStyles.bodyM,
-                    modifier = Modifier.padding(16.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
     } else {
-        itemsIndexed(entries, key = { _, entry -> "$title:${entry.packageName}" }) { index, entry ->
-            CardSegmentContainer(
-                isFirst = index == 0,
-                isLast = index == entries.lastIndex,
-                dividerStartPadding = 80.dp,
+        items(
+            items = entries,
+            key = { entry -> "$keyPrefix:${entry.packageName}" },
+        ) { entry ->
+            IgnoredAppRow(
+                entry = entry,
+                systemTag = systemTag,
+                onOpenDetail = onOpenDetail,
+                onRestore = onRestore,
                 modifier = Modifier.animateItem(placementSpec = null),
-            ) {
-                IgnoredAppRow(
-                    entry = entry,
-                    systemTag = systemTag,
-                    onOpenDetail = onOpenDetail,
-                    onRestore = onRestore,
-                )
-            }
+            )
         }
     }
 }
@@ -161,40 +154,60 @@ private fun IgnoredAppRow(
     systemTag: String,
     onOpenDetail: (IgnoredUpdate) -> Unit,
     onRestore: (IgnoredUpdate) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clickable { onOpenDetail(entry) }
-            .padding(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    GlassCard(
+        modifier = modifier.fillMaxWidth(),
+        onClick = { onOpenDetail(entry) },
+        contentPadding = PaddingValues(14.dp),
     ) {
-        AppIcon(
-            url = entry.icon,
-            contentDescription = appDisplayName(entry.displayName, entry.source),
-            size = 48.dp,
-        )
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text(
-                text = appDisplayName(entry.displayName, entry.source),
-                style = COUITheme.textStyles.headlineXS,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AppIcon(
+                url = entry.icon,
+                size = 48.dp,
             )
-            Text(
-                if (entry.isSystemApp) systemTag else entry.packageName,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = COUITheme.textStyles.bodyM,
-                color = COUITheme.colorScheme.labelSecondaryVariant,
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = appDisplayName(entry.displayName, entry.source),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (entry.isSystemApp) {
+                        SmallTagBadge(
+                            text = systemTag,
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                    }
+                }
+                Text(
+                    text = entry.packageName,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            AppCompactButton(
+                text = stringResource(Res.string.restore),
+                onClick = { onRestore(entry) },
+                modifier = Modifier.widthIn(min = 70.dp),
             )
         }
-        AppCompactButton(
-            text = stringResource(Res.string.restore),
-            onClick = { onRestore(entry) },
-            modifier = Modifier.widthIn(min = 70.dp),
-        )
     }
 }

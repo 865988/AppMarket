@@ -4,6 +4,7 @@ import top.app.market.data.local.PreferencesDataSource
 import top.app.market.data.local.preferences.ThemePreferenceKeys
 import top.app.market.data.platform.ThemePlatformPreferences
 import top.app.market.data.platform.debugLog
+import top.app.market.domain.model.theme.MorandiThemePreset
 import top.app.market.domain.model.theme.ThemeColorMode
 import top.app.market.domain.model.theme.ThemeColorSource
 import top.app.market.domain.model.theme.ThemeColorSpec
@@ -55,6 +56,14 @@ internal class ThemePreferencesRepositoryImpl(
     override val colorSpec: StateFlow<ThemeColorSpec> = _colorSpec.asStateFlow()
     private val _amoledDark = MutableStateFlow(false)
     override val amoledDark: StateFlow<Boolean> = _amoledDark.asStateFlow()
+    private val _morandiPreset = MutableStateFlow(MorandiThemePreset.MIST_BLUE)
+    override val morandiPreset: StateFlow<MorandiThemePreset> = _morandiPreset.asStateFlow()
+    private val _glassBlurDp = MutableStateFlow(18f)
+    override val glassBlurDp: StateFlow<Float> = _glassBlurDp.asStateFlow()
+    private val _glassCardOpacity = MutableStateFlow(0.74f)
+    override val glassCardOpacity: StateFlow<Float> = _glassCardOpacity.asStateFlow()
+    private val _customWallpaperPath = MutableStateFlow("")
+    override val customWallpaperPath: StateFlow<String> = _customWallpaperPath.asStateFlow()
 
     init {
         val arrivals = listOf(
@@ -101,6 +110,18 @@ internal class ThemePreferencesRepositoryImpl(
             },
             observe("amoledDark", preferences.observe(ThemePreferenceKeys.AmoledDark)) {
                 _amoledDark.value = it
+            },
+            observe("morandiPreset", preferences.observe(ThemePreferenceKeys.MorandiPreset)) {
+                _morandiPreset.value = MorandiThemePreset.fromKey(it)
+            },
+            observe("glassBlurDp", preferences.observe(ThemePreferenceKeys.GlassBlurDp)) {
+                _glassBlurDp.value = it?.toFloatOrNull()?.coerceIn(0f, 36f) ?: 18f
+            },
+            observe("glassCardOpacity", preferences.observe(ThemePreferenceKeys.GlassCardOpacity)) {
+                _glassCardOpacity.value = it?.toFloatOrNull()?.coerceIn(0.45f, 0.95f) ?: 0.74f
+            },
+            observe("customWallpaperPath", preferences.observe(ThemePreferenceKeys.CustomWallpaperPath)) {
+                _customWallpaperPath.value = it.orEmpty()
             },
         )
         scope.launch {
@@ -182,6 +203,23 @@ internal class ThemePreferencesRepositoryImpl(
 
     override suspend fun setAmoledDark(value: Boolean) =
         preferences.put(ThemePreferenceKeys.AmoledDark, value)
+
+    override suspend fun setMorandiPreset(value: MorandiThemePreset) =
+        preferences.put(ThemePreferenceKeys.MorandiPreset, value.key)
+
+    override suspend fun setGlassBlurDp(value: Float) =
+        preferences.put(ThemePreferenceKeys.GlassBlurDp, value.coerceIn(0f, 36f).toString())
+
+    override suspend fun setGlassCardOpacity(value: Float) =
+        preferences.put(ThemePreferenceKeys.GlassCardOpacity, value.coerceIn(0.45f, 0.95f).toString())
+
+    override suspend fun setCustomWallpaperPath(value: String) {
+        if (value.isBlank()) {
+            preferences.remove(ThemePreferenceKeys.CustomWallpaperPath)
+        } else {
+            preferences.put(ThemePreferenceKeys.CustomWallpaperPath, value)
+        }
+    }
 
     private companion object {
         val DEFAULT_TABS = setOf("today", "games", "apps", "updates", "search")

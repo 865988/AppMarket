@@ -1,7 +1,6 @@
 package top.app.market.ui.screen
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -9,10 +8,16 @@ import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -21,12 +26,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import org.jetbrains.compose.resources.stringResource
 import top.app.market.domain.model.installer.SavedPackage
 import top.app.market.resources.Res
 import top.app.market.resources.cancel
@@ -42,28 +47,16 @@ import top.app.market.resources.saved_package_delete_confirm
 import top.app.market.resources.saved_packages
 import top.app.market.ui.component.AppCompactButton
 import top.app.market.ui.component.AppIcon
-import top.app.market.ui.component.CardSegmentContainer
-import top.app.market.ui.component.CouiVerticalScrollBar
+import top.app.market.ui.component.GlassCard
+import top.app.market.ui.component.GlassConfirmDialog
 import top.app.market.ui.component.LoadingBox
 import top.app.market.ui.component.MarketEmptyState
 import top.app.market.ui.component.MarketScaffold
+import top.app.market.ui.component.PageHorizontalPadding
 import top.app.market.ui.component.PageVerticalPadding
-import top.app.market.ui.component.blur.panelBlur
 import top.app.market.ui.util.formatSize
 import top.app.market.ui.util.formatTimeHm
 import top.app.market.viewmodel.SavedPackagesViewModel
-import org.jetbrains.compose.resources.stringResource
-import io.github.suqi8.coui.kmp.basic.Text
-import io.github.suqi8.coui.kmp.blur.MaterialBlurDefaults
-import io.github.suqi8.coui.kmp.layout.DialogButtonBar
-import io.github.suqi8.coui.kmp.layout.DialogButtonBarAction
-import io.github.suqi8.coui.kmp.layout.DialogDefaults
-import io.github.suqi8.coui.kmp.overlay.OverlayDialog
-import io.github.suqi8.coui.kmp.overlay.OverlayLoadingDialog
-import io.github.suqi8.coui.kmp.theme.COUITheme
-import io.github.suqi8.coui.kmp.utils.overScrollVertical
-import io.github.suqi8.coui.kmp.utils.rememberCOUIFlingBehavior
-import io.github.suqi8.coui.kmp.utils.scrollEndHaptic
 
 @Composable
 fun SavedPackagesScreen(
@@ -75,6 +68,7 @@ fun SavedPackagesScreen(
     var retainedDeletingName by remember { mutableStateOf("") }
     var retainedInstallingName by remember { mutableStateOf("") }
     var retainedInstalledName by remember { mutableStateOf("") }
+
     LaunchedEffect(deletingPackage?.fileName) {
         deletingPackage?.fileName?.let { retainedDeletingName = it }
     }
@@ -88,78 +82,78 @@ fun SavedPackagesScreen(
     MarketScaffold(
         title = stringResource(Res.string.saved_packages),
         onBack = onBack,
-    ) { innerPadding, backdropModifier, scrollBehavior ->
+    ) { innerPadding ->
         val layoutDirection = LocalLayoutDirection.current
         val listState = rememberLazyListState()
-        Box(modifier = Modifier.fillMaxSize()) {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .then(backdropModifier)
-                    .scrollEndHaptic()
-                    .overScrollVertical()
-                    .nestedScroll(scrollBehavior.nestedScrollConnection),
-                flingBehavior = rememberCOUIFlingBehavior(),
-                contentPadding = PaddingValues(
-                    start = innerPadding.calculateStartPadding(layoutDirection),
-                    end = innerPadding.calculateEndPadding(layoutDirection),
-                    top = innerPadding.calculateTopPadding() + PageVerticalPadding,
-                    bottom = innerPadding.calculateBottomPadding() + PageVerticalPadding,
-                ),
-            ) {
-                when {
-                    state.loading -> item(key = "loading") { LoadingBox(Modifier.fillParentMaxSize()) }
-                    state.packages.isEmpty() -> item(key = "empty") {
-                        MarketEmptyState(
-                            title = stringResource(Res.string.no_saved_packages),
-                            modifier = Modifier.fillParentMaxSize(),
-                        )
-                    }
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .navigationBarsPadding(),
+            contentPadding = PaddingValues(
+                start = innerPadding.calculateStartPadding(layoutDirection) + PageHorizontalPadding,
+                end = innerPadding.calculateEndPadding(layoutDirection) + PageHorizontalPadding,
+                top = innerPadding.calculateTopPadding() + PageVerticalPadding,
+                bottom = innerPadding.calculateBottomPadding() + PageVerticalPadding,
+            ),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            when {
+                state.loading -> item(key = "loading") {
+                    LoadingBox(Modifier.fillParentMaxHeight(0.8f))
                 }
-                itemsIndexed(
-                    state.packages,
-                    key = { _, pkg -> pkg.id },
-                ) { index, pkg ->
-                    CardSegmentContainer(
-                        isFirst = index == 0,
-                        isLast = index == state.packages.lastIndex,
-                        dividerStartPadding = if (pkg.icon.isNotBlank()) 80.dp else 16.dp,
+
+                state.packages.isEmpty() -> item(key = "empty") {
+                    MarketEmptyState(
+                        title = stringResource(Res.string.no_saved_packages),
+                        modifier = Modifier.fillParentMaxHeight(0.8f),
+                    )
+                }
+
+                else -> items(
+                    items = state.packages,
+                    key = { pkg -> pkg.id },
+                ) { pkg ->
+                    SavedPackageRow(
+                        pkg = pkg,
+                        onInstall = { viewModel.install(pkg) },
+                        onDelete = { deletingPackage = pkg },
                         modifier = Modifier.animateItem(placementSpec = null),
-                    ) {
-                        SavedPackageRow(
-                            pkg = pkg,
-                            onInstall = { viewModel.install(pkg) },
-                            onDelete = { deletingPackage = pkg },
-                        )
-                    }
+                    )
                 }
             }
-            CouiVerticalScrollBar(
-                listState = listState,
-                trackPadding = PaddingValues(
-                    top = innerPadding.calculateTopPadding(),
-                    bottom = innerPadding.calculateBottomPadding(),
-                ),
-            )
         }
 
-        DeleteSavedPackageDialog(
-            show = deletingPackage != null,
-            packageName = deletingPackage?.fileName ?: retainedDeletingName,
-            onDismiss = { deletingPackage = null },
-            onDelete = {
+        GlassConfirmDialog(
+            visible = deletingPackage != null,
+            title = stringResource(Res.string.delete),
+            text = stringResource(
+                Res.string.saved_package_delete_confirm,
+                deletingPackage?.fileName ?: retainedDeletingName,
+            ),
+            confirmText = stringResource(Res.string.confirm),
+            dismissText = stringResource(Res.string.cancel),
+            onConfirm = {
                 deletingPackage?.let(viewModel::delete)
                 deletingPackage = null
             },
+            onDismiss = { deletingPackage = null },
         )
+
         InstallWaitingDialog(
-            show = state.installingPackage != null,
+            visible = state.installingPackage != null,
             packageName = state.installingPackage?.displayName ?: retainedInstallingName,
         )
-        InstallSuccessDialog(
-            show = state.installedPackage != null,
-            packageName = state.installedPackage?.displayName ?: retainedInstalledName,
+
+        GlassConfirmDialog(
+            visible = state.installedPackage != null,
+            title = stringResource(Res.string.install_success_title),
+            text = stringResource(
+                Res.string.install_success_message,
+                state.installedPackage?.displayName ?: retainedInstalledName,
+            ),
+            confirmText = stringResource(Res.string.confirm),
+            onConfirm = viewModel::dismissInstallSuccess,
             onDismiss = viewModel::dismissInstallSuccess,
         )
     }
@@ -167,77 +161,39 @@ fun SavedPackagesScreen(
 
 @Composable
 private fun InstallWaitingDialog(
-    show: Boolean,
+    visible: Boolean,
     packageName: String,
 ) {
-    val blur = panelBlur(MaterialBlurDefaults::dialog)
-    OverlayLoadingDialog(
-        show = show,
-        title = stringResource(Res.string.installing_short),
-        text = stringResource(Res.string.install_waiting_message, packageName),
-        backgroundModifier = blur?.backgroundModifier ?: Modifier,
-        backgroundColor = blur?.backgroundColor ?: DialogDefaults.backgroundColor(),
-        materialStroke = blur != null,
+    if (!visible) return
+    AlertDialog(
         onDismissRequest = {},
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(24.dp),
+        title = {
+            Text(
+                text = stringResource(Res.string.installing_short),
+                style = MaterialTheme.typography.titleLarge,
+            )
+        },
+        text = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(24.dp),
+                    strokeWidth = 2.5.dp,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    text = stringResource(Res.string.install_waiting_message, packageName),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {},
     )
-}
-
-@Composable
-private fun InstallSuccessDialog(
-    show: Boolean,
-    packageName: String,
-    onDismiss: () -> Unit,
-) {
-    val blur = panelBlur(MaterialBlurDefaults::dialog)
-    OverlayDialog(
-        show = show,
-        title = stringResource(Res.string.install_success_title),
-        summary = stringResource(Res.string.install_success_message, packageName),
-        backgroundModifier = blur?.backgroundModifier ?: Modifier,
-        backgroundColor = blur?.backgroundColor ?: DialogDefaults.backgroundColor(),
-        materialStroke = blur != null,
-        onDismissRequest = onDismiss,
-    ) {
-        DialogButtonBar(
-            negative = null,
-            positive = DialogButtonBarAction(
-                text = stringResource(Res.string.confirm),
-                recommended = true,
-                onClick = onDismiss,
-            ),
-        )
-    }
-}
-
-@Composable
-private fun DeleteSavedPackageDialog(
-    show: Boolean,
-    packageName: String,
-    onDismiss: () -> Unit,
-    onDelete: () -> Unit,
-) {
-    val blur = panelBlur(MaterialBlurDefaults::dialog)
-    OverlayDialog(
-        show = show,
-        title = stringResource(Res.string.delete),
-        summary = stringResource(Res.string.saved_package_delete_confirm, packageName),
-        backgroundModifier = blur?.backgroundModifier ?: Modifier,
-        backgroundColor = blur?.backgroundColor ?: DialogDefaults.backgroundColor(),
-        materialStroke = blur != null,
-        onDismissRequest = onDismiss,
-    ) {
-        DialogButtonBar(
-            negative = DialogButtonBarAction(
-                text = stringResource(Res.string.cancel),
-                onClick = onDismiss,
-            ),
-            positive = null,
-            neutral = DialogButtonBarAction(
-                text = stringResource(Res.string.confirm),
-                onClick = onDelete,
-            ),
-        )
-    }
 }
 
 @Composable
@@ -245,61 +201,71 @@ private fun SavedPackageRow(
     pkg: SavedPackage,
     onInstall: () -> Unit,
     onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+    GlassCard(
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(14.dp),
     ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (pkg.icon.isNotBlank()) {
-                AppIcon(
-                    url = pkg.icon,
-                    contentDescription = pkg.displayName,
-                    size = 48.dp,
-                )
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    pkg.displayName,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    pkg.packageName,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = COUITheme.textStyles.bodyM,
-                    color = COUITheme.colorScheme.labelSecondaryVariant,
-                )
-                Text(
-                    packageSummary(pkg),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = COUITheme.textStyles.bodyM,
-                    color = COUITheme.colorScheme.labelSecondaryVariant,
-                )
-            }
-        }
-        Row(
+        Column(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            AppCompactButton(
-                text = stringResource(Res.string.install),
-                onClick = onInstall,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-            )
-            AppCompactButton(
-                text = stringResource(Res.string.delete),
-                onClick = onDelete,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (pkg.icon.isNotBlank()) {
+                    AppIcon(
+                        url = pkg.icon,
+                        size = 48.dp,
+                    )
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = pkg.displayName,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = pkg.packageName,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = packageSummary(pkg),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                AppCompactButton(
+                    text = stringResource(Res.string.install),
+                    onClick = onInstall,
+                    primary = true,
+                    modifier = Modifier.weight(1f),
+                )
+                AppCompactButton(
+                    text = stringResource(Res.string.delete),
+                    onClick = onDelete,
+                    primary = false,
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
     }
 }
@@ -311,5 +277,5 @@ private fun packageSummary(pkg: SavedPackage): String {
         formatSize(pkg.size).takeIf { it.isNotBlank() },
         formatTimeHm(pkg.modifiedAt),
     )
-    return parts.joinToString("  ")
+    return parts.joinToString(" · ")
 }

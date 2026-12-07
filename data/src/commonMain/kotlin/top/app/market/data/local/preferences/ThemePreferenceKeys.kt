@@ -20,4 +20,8 @@ object ThemePreferenceKeys {
     val PaletteStyle = StringPreferenceKey(NS, "palette_style")
     val ColorSpec = StringPreferenceKey(NS, "color_spec")
     val AmoledDark = BooleanPreferenceKey(NS, "amoled_dark")
+    val MorandiPreset = StringPreferenceKey(NS, "morandi_preset")
+    val GlassBlurDp = StringPreferenceKey(NS, "glass_blur_dp")
+    val GlassCardOpacity = StringPreferenceKey(NS, "glass_card_opacity")
+    val CustomWallpaperPath = StringPreferenceKey(NS, "custom_wallpaper_path")
 }

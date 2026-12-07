@@ -1,30 +1,33 @@
 package top.app.market.ui.screen
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.datetime.number
+import org.jetbrains.compose.resources.stringResource
 import top.app.market.domain.model.download.DownloadPhase
 import top.app.market.domain.model.download.DownloadState
 import top.app.market.domain.model.download.DownloadTaskKey
@@ -41,23 +44,15 @@ import top.app.market.resources.no_historical_versions
 import top.app.market.resources.retry
 import top.app.market.resources.waiting_install_confirmation
 import top.app.market.ui.component.AppCompactButton
-import top.app.market.ui.component.CardSegmentContainer
-import top.app.market.ui.component.CouiVerticalScrollBar
+import top.app.market.ui.component.GlassCard
 import top.app.market.ui.component.LoadingBox
 import top.app.market.ui.component.MarketEmptyState
 import top.app.market.ui.component.MarketScaffold
+import top.app.market.ui.component.PageHorizontalPadding
 import top.app.market.ui.component.PageVerticalPadding
 import top.app.market.ui.util.formatSize
 import top.app.market.ui.util.localDateOf
 import top.app.market.viewmodel.HistoricalVersionsViewModel
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.datetime.number
-import org.jetbrains.compose.resources.stringResource
-import io.github.suqi8.coui.kmp.basic.Text
-import io.github.suqi8.coui.kmp.theme.COUITheme
-import io.github.suqi8.coui.kmp.utils.overScrollVertical
-import io.github.suqi8.coui.kmp.utils.rememberCOUIFlingBehavior
-import io.github.suqi8.coui.kmp.utils.scrollEndHaptic
 
 @Composable
 fun HistoricalVersionsScreen(
@@ -87,89 +82,69 @@ fun HistoricalVersionsScreen(
     MarketScaffold(
         title = stringResource(Res.string.historical_versions_title, displayName),
         onBack = onBack,
-    ) { innerPadding, backdropModifier, scrollBehavior ->
-        val layoutDirection = LocalLayoutDirection.current
-        Box(modifier = Modifier.fillMaxSize()) {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .then(backdropModifier)
-                    .scrollEndHaptic()
-                    .overScrollVertical()
-                    .nestedScroll(scrollBehavior.nestedScrollConnection),
-                flingBehavior = rememberCOUIFlingBehavior(),
-                contentPadding = PaddingValues(
-                    start = innerPadding.calculateStartPadding(layoutDirection),
-                    end = innerPadding.calculateEndPadding(layoutDirection),
-                    top = innerPadding.calculateTopPadding() + PageVerticalPadding,
-                    bottom = innerPadding.calculateBottomPadding() + PageVerticalPadding,
-                ),
-            ) {
-                if (state.loading) {
-                    item(key = "loading") { LoadingBox(Modifier.fillParentMaxSize()) }
-                } else if (state.items.isEmpty() && state.errorMessage.isBlank()) {
-                    item(key = "empty") {
-                        MarketEmptyState(
-                            title = stringResource(Res.string.no_historical_versions),
-                            modifier = Modifier.fillParentMaxSize(),
-                        )
-                    }
-                }
-
-                if (state.errorMessage.isNotBlank()) {
-                    item(key = "error-${state.errorMessage}") {
-                        MarketEmptyState(
-                            title = state.errorMessage,
-                            actionText = stringResource(Res.string.retry),
-                            onActionClick = { viewModel.retry(appId, packageName) },
-                            modifier = if (state.items.isEmpty()) {
-                                Modifier.fillParentMaxSize()
-                            } else {
-                                Modifier.fillMaxWidth().padding(vertical = 24.dp)
-                            },
-                        )
-                    }
-                }
-
-                itemsIndexed(
-                    items = state.items,
-                    key = { _, version -> version.versionId },
-                ) { index, version ->
-                    val downloadState = downloadStates[
-                        DownloadTaskKey(version.packageName, version.versionCode)
-                    ]
-                    CardSegmentContainer(
-                        isFirst = index == 0,
-                        isLast = index == state.items.lastIndex,
-                        dividerStartPadding = 16.dp,
-                    ) {
-                        HistoricalVersionRow(
-                            version = version,
-                            downloadState = downloadState,
-                            onDownload = { viewModel.download(version) },
-                            onPause = { viewModel.pause(version) },
-                        )
-                    }
-                }
-
-                if (state.loadingMore) {
-                    item(key = "loading-more") { LoadingBox(Modifier.fillMaxWidth().padding(20.dp)) }
+    ) { innerPadding ->
+        val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = PageHorizontalPadding,
+                end = PageHorizontalPadding,
+                top = innerPadding.calculateTopPadding() + PageVerticalPadding,
+                bottom = innerPadding.calculateBottomPadding() + PageVerticalPadding + navBottom,
+            ),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (state.loading) {
+                item(key = "loading") { LoadingBox(Modifier.fillParentMaxSize()) }
+            } else if (state.items.isEmpty() && state.errorMessage.isBlank()) {
+                item(key = "empty") {
+                    MarketEmptyState(
+                        title = stringResource(Res.string.no_historical_versions),
+                        modifier = Modifier.fillParentMaxSize(),
+                    )
                 }
             }
-            CouiVerticalScrollBar(
-                listState = listState,
-                trackPadding = PaddingValues(
-                    top = innerPadding.calculateTopPadding(),
-                    bottom = innerPadding.calculateBottomPadding(),
-                ),
-            )
+
+            if (state.errorMessage.isNotBlank()) {
+                item(key = "error-${state.errorMessage}") {
+                    MarketEmptyState(
+                        title = state.errorMessage,
+                        actionText = stringResource(Res.string.retry),
+                        onAction = { viewModel.retry(appId, packageName) },
+                        modifier = if (state.items.isEmpty()) {
+                            Modifier.fillParentMaxSize()
+                        } else {
+                            Modifier.fillMaxWidth().padding(vertical = 12.dp)
+                        },
+                    )
+                }
+            }
+
+            items(
+                items = state.items,
+                key = { version -> version.versionId },
+            ) { version ->
+                val downloadState = downloadStates[
+                    DownloadTaskKey(version.packageName, version.versionCode)
+                ]
+                HistoricalVersionCard(
+                    version = version,
+                    downloadState = downloadState,
+                    onDownload = { viewModel.download(version) },
+                    onPause = { viewModel.pause(version) },
+                )
+            }
+
+            if (state.loadingMore) {
+                item(key = "loading-more") { LoadingBox(Modifier.fillMaxWidth().padding(16.dp)) }
+            }
         }
     }
 }
 
 @Composable
-private fun HistoricalVersionRow(
+private fun HistoricalVersionCard(
     version: HistoricalVersion,
     downloadState: DownloadState?,
     onDownload: () -> Unit,
@@ -183,46 +158,62 @@ private fun HistoricalVersionRow(
         ""
     }
     val summary = listOf(formatSize(version.size), dateText).filter(String::isNotBlank).joinToString(" · ")
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    val isPrimaryAction = downloadState == null ||
+        downloadState.phase == DownloadPhase.FAILED ||
+        downloadState.phase == DownloadPhase.PAUSED
+
+    GlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 20.dp,
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                text = version.versionName,
-                color = COUITheme.colorScheme.labelPrimary,
-                style = COUITheme.textStyles.headlineXS,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = summary,
-                color = COUITheme.colorScheme.labelSecondaryVariant,
-                style = COUITheme.textStyles.bodyM,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = version.versionName,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (summary.isNotBlank()) {
+                    Text(
+                        text = summary,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            AppCompactButton(
+                text = when {
+                    downloadState?.isComplete == true -> stringResource(Res.string.download_finished)
+                    downloadState?.phase == DownloadPhase.AWAITING_USER_ACTION -> {
+                        stringResource(Res.string.waiting_install_confirmation)
+                    }
+
+                    downloadState?.phase == DownloadPhase.INSTALLING -> stringResource(Res.string.installing_short)
+                    downloadState?.phase in ActiveHistoricalTransferPhases -> stringResource(Res.string.downloading_short)
+                    downloadState?.phase == DownloadPhase.PAUSED -> stringResource(Res.string.download_paused)
+                    else -> stringResource(Res.string.download)
+                },
+                onClick = {
+                    if (downloadState?.phase in ActiveHistoricalTransferPhases) onPause()
+                    else onDownload()
+                },
+                enabled = historicalDownloadButtonEnabled(downloadState),
+                primary = isPrimaryAction,
             )
         }
-        AppCompactButton(
-            text = when {
-                downloadState?.isComplete == true -> stringResource(Res.string.download_finished)
-                downloadState?.phase == DownloadPhase.AWAITING_USER_ACTION -> {
-                    stringResource(Res.string.waiting_install_confirmation)
-                }
-
-                downloadState?.phase == DownloadPhase.INSTALLING -> stringResource(Res.string.installing_short)
-                downloadState?.phase in ActiveHistoricalTransferPhases -> stringResource(Res.string.downloading_short)
-                downloadState?.phase == DownloadPhase.PAUSED -> stringResource(Res.string.download_paused)
-                else -> stringResource(Res.string.download)
-            },
-            onClick = {
-                if (downloadState?.phase in ActiveHistoricalTransferPhases) onPause()
-                else onDownload()
-            },
-            enabled = historicalDownloadButtonEnabled(downloadState),
-        )
     }
 }
 

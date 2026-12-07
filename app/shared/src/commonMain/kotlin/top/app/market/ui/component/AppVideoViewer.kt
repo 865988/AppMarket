@@ -1,4 +1,4 @@
-﻿package top.app.market.ui.component
+package top.app.market.ui.component
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -56,18 +56,19 @@ import io.github.kdroidfilter.composemediaplayer.VideoPlayerSurface
 import io.github.kdroidfilter.composemediaplayer.rememberVideoPlayerState
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
-import io.github.suqi8.coui.kmp.basic.Icon
-import io.github.suqi8.coui.kmp.basic.IconButton
-import io.github.suqi8.coui.kmp.basic.InfiniteProgressIndicator
-import io.github.suqi8.coui.kmp.basic.Text
-import io.github.suqi8.coui.kmp.icon.COUIIcons
-import io.github.suqi8.coui.kmp.icon.extended.Close
-import io.github.suqi8.coui.kmp.icon.extended.Pause
-import io.github.suqi8.coui.kmp.icon.extended.Play
-import io.github.suqi8.coui.kmp.icon.extended.VolumeOff
-import io.github.suqi8.coui.kmp.icon.extended.VolumeUp
-import io.github.suqi8.coui.kmp.squircle.squircleClip
-import io.github.suqi8.coui.kmp.theme.COUITheme
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.VolumeOff
+import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.ui.draw.clip
 import kotlin.math.roundToInt
 
 private const val VIDEO_VIEWER_ANIM_MS = 400
@@ -147,7 +148,7 @@ fun AppVideoViewer(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .animatedRect { lerp(cardRect, fitRect, progress.value) }
-                    .squircleClip(cornerDp.dp),
+                    .clip(RoundedCornerShape(cornerDp.dp)),
             )
         }
     }
@@ -173,7 +174,7 @@ private fun VideoPlaybackLayer(
         )
 
         if (playerState.isLoading) {
-            InfiniteProgressIndicator(
+            CircularProgressIndicator(
                 color = Color.White,
                 modifier = Modifier.align(Alignment.Center),
             )
@@ -183,7 +184,7 @@ private fun VideoPlaybackLayer(
             Text(
                 text = stringResource(Res.string.video_load_failed),
                 color = Color.White,
-                style = COUITheme.textStyles.bodyXL,
+                style = MaterialTheme.typography.bodyLarge,
                 modifier = Modifier.align(Alignment.Center),
             )
         }
@@ -196,7 +197,7 @@ private fun VideoPlaybackLayer(
                 .padding(horizontal = 12.dp, vertical = 8.dp),
         ) {
             Icon(
-                imageVector = COUIIcons.Close,
+                imageVector = Icons.Rounded.Close,
                 contentDescription = stringResource(Res.string.video_close),
                 tint = Color.White,
             )
@@ -215,7 +216,7 @@ private fun VideoPlaybackLayer(
             val playing = playerState.isPlaying
             IconButton(onClick = { if (playing) playerState.pause() else playerState.play() }) {
                 Icon(
-                    imageVector = if (playing) COUIIcons.Pause else COUIIcons.Play,
+                    imageVector = if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                     contentDescription = stringResource(
                         if (playing) Res.string.video_pause else Res.string.video_play
                     ),
@@ -225,7 +226,7 @@ private fun VideoPlaybackLayer(
             Text(
                 text = playerState.positionText,
                 color = Color.White,
-                style = COUITheme.textStyles.bodyS,
+                style = MaterialTheme.typography.bodySmall,
             )
             VideoProgressBar(
                 progress = { playerState.sliderPos },
@@ -238,7 +239,7 @@ private fun VideoPlaybackLayer(
             Text(
                 text = playerState.durationText,
                 color = Color.White,
-                style = COUITheme.textStyles.bodyS,
+                style = MaterialTheme.typography.bodySmall,
             )
             var volumeBeforeMute by remember { mutableFloatStateOf(playerState.volume) }
             val muted = playerState.volume == 0f
@@ -253,7 +254,7 @@ private fun VideoPlaybackLayer(
                 },
             ) {
                 Icon(
-                    imageVector = if (muted) COUIIcons.VolumeOff else COUIIcons.VolumeUp,
+                    imageVector = if (muted) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
                     contentDescription = stringResource(
                         if (muted) Res.string.video_unmute else Res.string.video_mute
                     ),

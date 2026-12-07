@@ -2,28 +2,51 @@
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
-    android:viewportWidth="1536"
-    android:viewportHeight="1536">
-    <path android:pathData="M0,0h1536v1536h-1536z">
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- 莫兰迪雾蓝渐变底色：雾蓝 → 柔云蓝 → 晨光暖米 -->
+    <path android:pathData="M0,0h108v108h-108z">
         <aapt:attr name="android:fillColor">
             <gradient
-                android:endX="768"
-                android:endY="1536"
-                android:startX="768"
-                android:startY="0"
-                android:type="linear">
-                <item
-                    android:color="#FFFFA256"
-                    android:offset="0" />
-                <item
-                    android:color="#FFFF933A"
-                    android:offset="0.2" />
-                <item
-                    android:color="#FFFF7A23"
-                    android:offset="0.4" />
-                <item
-                    android:color="#FFFF5800"
-                    android:offset="0.9" />
+                android:type="linear"
+                android:startX="10"
+                android:startY="6"
+                android:endX="98"
+                android:endY="102">
+                <item android:color="#FF6E99BA" android:offset="0.0" />
+                <item android:color="#FF93B7D0" android:offset="0.48" />
+                <item android:color="#FFD4DFE6" android:offset="0.80" />
+                <item android:color="#FFEAE2D6" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- 右上角晨曦暖光晕 -->
+    <path android:pathData="M76,30 m-40,0 a40,40 0 1,0 80,0 a40,40 0 1,0 -80,0">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="76"
+                android:centerY="30"
+                android:gradientRadius="40">
+                <item android:color="#44FFF6D9" android:offset="0.0" />
+                <item android:color="#1AFFE9B3" android:offset="0.55" />
+                <item android:color="#00FFE9B3" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- 左下角柔和鼠尾草青雾光晕 -->
+    <path android:pathData="M24,84 m-34,0 a34,34 0 1,0 68,0 a34,34 0 1,0 -68,0">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="24"
+                android:centerY="84"
+                android:gradientRadius="34">
+                <item android:color="#2E8FB6AA" android:offset="0.0" />
+                <item android:color="#008FB6AA" android:offset="1.0" />
             </gradient>
         </aapt:attr>
     </path>

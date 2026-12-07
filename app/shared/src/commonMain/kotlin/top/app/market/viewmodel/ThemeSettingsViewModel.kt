@@ -3,6 +3,7 @@ package top.app.market.viewmodel
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import top.app.market.domain.model.theme.MorandiThemePreset
 import top.app.market.domain.model.theme.ThemeColorMode
 import top.app.market.domain.model.theme.ThemeColorSource
 import top.app.market.domain.model.theme.ThemeColorSpec
@@ -30,6 +31,17 @@ data class ThemeSettingsUiState(
     val paletteStyle: ThemePaletteStyle = ThemePaletteStyle.TONAL_SPOT,
     val colorSpec: ThemeColorSpec = ThemeColorSpec.SPEC_2021,
     val amoledDark: Boolean = false,
+    val morandiPreset: MorandiThemePreset = MorandiThemePreset.MIST_BLUE,
+    val glassBlurDp: Float = 18f,
+    val glassCardOpacity: Float = 0.74f,
+    val customWallpaperPath: String = "",
+)
+
+private data class GlassState(
+    val morandiPreset: MorandiThemePreset,
+    val glassBlurDp: Float,
+    val glassCardOpacity: Float,
+    val customWallpaperPath: String,
 )
 
 class ThemeSettingsViewModel(
@@ -75,11 +87,21 @@ class ThemeSettingsViewModel(
         )
     }
 
+    private val glassState: Flow<GlassState> = combine(
+        preferences.morandiPreset,
+        preferences.glassBlurDp,
+        preferences.glassCardOpacity,
+        preferences.customWallpaperPath,
+    ) { preset, blur, opacity, wallpaper ->
+        GlassState(preset, blur, opacity, wallpaper)
+    }
+
     val uiState: StateFlow<ThemeSettingsUiState> = combine(
         baseState,
         colorState,
         preferences.amoledDark,
-    ) { base, color, amoled ->
+        glassState,
+    ) { base, color, amoled, glass ->
         base.copy(
             colorMode = color.colorMode,
             colorSource = color.colorSource,
@@ -87,6 +109,10 @@ class ThemeSettingsViewModel(
             paletteStyle = color.paletteStyle,
             colorSpec = color.colorSpec,
             amoledDark = amoled,
+            morandiPreset = glass.morandiPreset,
+            glassBlurDp = glass.glassBlurDp,
+            glassCardOpacity = glass.glassCardOpacity,
+            customWallpaperPath = glass.customWallpaperPath,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, ThemeSettingsUiState())
 
@@ -102,6 +128,10 @@ class ThemeSettingsViewModel(
     fun setPaletteStyle(value: ThemePaletteStyle) = persist { preferences.setPaletteStyle(value) }
     fun setColorSpec(value: ThemeColorSpec) = persist { preferences.setColorSpec(value) }
     fun setAmoledDark(value: Boolean) = persist { preferences.setAmoledDark(value) }
+    fun setMorandiPreset(value: MorandiThemePreset) = persist { preferences.setMorandiPreset(value) }
+    fun setGlassBlurDp(value: Float) = persist { preferences.setGlassBlurDp(value) }
+    fun setGlassCardOpacity(value: Float) = persist { preferences.setGlassCardOpacity(value) }
+    fun setCustomWallpaperPath(value: String) = persist { preferences.setCustomWallpaperPath(value) }
 
     fun setTabEnabled(tabKey: String, enabled: Boolean) = persist {
         val current = preferences.enabledTabs.value

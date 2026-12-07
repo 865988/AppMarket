@@ -2,7 +2,6 @@ package top.app.market.ui.screen
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -11,6 +10,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -18,10 +19,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.koinInject
 import top.app.market.domain.model.market.AppCategory
 import top.app.market.domain.model.market.AppSource
 import top.app.market.domain.model.market.AppSubCategory
@@ -29,17 +35,6 @@ import top.app.market.domain.model.market.GameRanking
 import top.app.market.domain.model.market.GameSubCategory
 import top.app.market.domain.model.market.MarketAppInfo
 import top.app.market.resources.Res
-import top.app.market.resources.game_category_all
-import top.app.market.resources.game_category_strategy
-import top.app.market.resources.game_category_action
-import top.app.market.resources.game_category_racing
-import top.app.market.resources.game_category_rpg
-import top.app.market.resources.game_category_card
-import top.app.market.resources.game_category_fighting
-import top.app.market.resources.game_category_kids
-import top.app.market.resources.game_category_casual
-import top.app.market.resources.game_category_flight
-import top.app.market.resources.game_category_runner
 import top.app.market.resources.category_education
 import top.app.market.resources.category_media
 import top.app.market.resources.category_office
@@ -47,18 +42,29 @@ import top.app.market.resources.category_shopping
 import top.app.market.resources.category_social
 import top.app.market.resources.category_sports
 import top.app.market.resources.category_tools
+import top.app.market.resources.game_category_action
+import top.app.market.resources.game_category_all
+import top.app.market.resources.game_category_card
+import top.app.market.resources.game_category_casual
+import top.app.market.resources.game_category_fighting
+import top.app.market.resources.game_category_flight
+import top.app.market.resources.game_category_kids
+import top.app.market.resources.game_category_racing
+import top.app.market.resources.game_category_rpg
+import top.app.market.resources.game_category_runner
+import top.app.market.resources.game_category_strategy
 import top.app.market.resources.nav_apps
 import top.app.market.resources.nav_games
 import top.app.market.resources.no_results
 import top.app.market.resources.open
-import top.app.market.resources.reserve
 import top.app.market.resources.ranking_hot
 import top.app.market.resources.ranking_new
 import top.app.market.resources.ranking_sell
+import top.app.market.resources.reserve
 import top.app.market.resources.retry
 import top.app.market.resources.update
 import top.app.market.ui.component.AppRow
-import top.app.market.ui.component.CouiVerticalScrollBar
+import top.app.market.ui.component.GlassChip
 import top.app.market.ui.component.LoadingBox
 import top.app.market.ui.component.MainTabScaffold
 import top.app.market.ui.component.MarketEmptyState
@@ -69,19 +75,8 @@ import top.app.market.ui.navigation.AppDetailPreloadManager
 import top.app.market.ui.util.installActionText
 import top.app.market.viewmodel.CategoryViewModel
 import top.app.market.viewmodel.of
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.distinctUntilChanged
-import org.jetbrains.compose.resources.StringResource
-import org.jetbrains.compose.resources.stringResource
-import org.koin.compose.koinInject
-import io.github.suqi8.coui.kmp.basic.Chip
-import io.github.suqi8.coui.kmp.basic.PullToRefresh
-import io.github.suqi8.coui.kmp.basic.rememberPullToRefreshState
-import io.github.suqi8.coui.kmp.utils.overScrollVertical
-import io.github.suqi8.coui.kmp.utils.rememberCOUIFlingBehavior
-import io.github.suqi8.coui.kmp.utils.scrollEndHaptic
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CategoryTab(
     category: AppCategory,
@@ -98,11 +93,11 @@ fun CategoryTab(
     val downloadStates = viewModel.downloadStates.collectAsStateWithLifecycle()
     val state = sections.of(category, selection)
     val listState = rememberLazyListState()
-    val pullToRefreshState = rememberPullToRefreshState()
     val dynamicOptions = categorySource == AppSource.OPPO
     val waitingForOptions = dynamicOptions && options[category] == null
     val optionList = options[category].orEmpty()
-    val hasAppSubCategories = category == AppCategory.APPS && !dynamicOptions && categorySource != AppSource.HUAWEI && categorySource != AppSource.COOLAPK
+    val hasAppSubCategories =
+        category == AppCategory.APPS && !dynamicOptions && categorySource != AppSource.HUAWEI && categorySource != AppSource.COOLAPK
     val hasDynamicOptions = dynamicOptions && optionList.isNotEmpty()
     val hasTapTapRankings = category == AppCategory.GAMES && categorySource == AppSource.TAPTAP
     val hasXiaomiGameSubCategories = category == AppCategory.GAMES && categorySource == AppSource.XIAOMI
@@ -147,138 +142,131 @@ fun CategoryTab(
     val retryText = stringResource(Res.string.retry)
     val title = stringResource(if (category == AppCategory.GAMES) Res.string.nav_games else Res.string.nav_apps)
 
-    MainTabScaffold(title = title) { topPadding, backdropModifier, scrollBehavior ->
-        val contentPadding = PaddingValues(
-            start = PageHorizontalPadding,
-            end = PageHorizontalPadding,
-            top = topPadding + PageVerticalPadding,
-            bottom = bottomPadding + PageVerticalPadding,
-        )
-        // 有子类目栏时保持栏位常驻，仅在下方刷新应用列表，避免切换子类目时整页闪烁隐藏
+    MainTabScaffold(
+        title = title,
+        bottomPadding = bottomPadding,
+    ) { innerPadding ->
         val showFullScreenLoading = (waitingForOptions && state.errorMessage.isEmpty()) ||
             (!hasFilterBar && state.loading && state.items.isEmpty())
         Crossfade(
             targetState = showFullScreenLoading,
-            modifier = Modifier.fillMaxSize().then(backdropModifier),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(top = innerPadding.calculateTopPadding()),
             label = "category",
         ) { fullScreenLoading ->
             if (fullScreenLoading) {
-                LoadingBox(Modifier.fillMaxSize().padding(contentPadding))
+                LoadingBox(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(bottom = innerPadding.calculateBottomPadding()),
+                )
             } else {
-                PullToRefresh(
+                PullToRefreshBox(
                     isRefreshing = state.loading && state.items.isNotEmpty(),
                     onRefresh = { viewModel.refresh(category) },
-                    pullToRefreshState = pullToRefreshState,
-                    contentPadding = PaddingValues(top = topPadding),
+                    modifier = Modifier.fillMaxSize(),
                 ) {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        LazyColumn(
-                            state = listState,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .scrollEndHaptic()
-                                .overScrollVertical()
-                                .nestedScroll(scrollBehavior.nestedScrollConnection),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                            contentPadding = contentPadding,
-                            flingBehavior = rememberCOUIFlingBehavior(),
-                        ) {
-                            // 子分类取自小米分类体系；华为只有单一应用榜
-                            if (hasAppSubCategories) {
-                                item(key = "sub-categories") {
-                                    SelectionChips(
-                                        items = AppSubCategory.entries,
-                                        selected = selection.appSubCategory,
-                                        label = { stringResource(it.labelRes) },
-                                        onSelect = viewModel::selectSubCategory,
-                                    )
-                                }
-                            }
-                            // 游戏：TapTap 提供榜单，小米提供细分类，华为只有单一游戏榜
-                            if (hasDynamicOptions) {
-                                item(key = "options") {
-                                    val selectedId = if (category == AppCategory.APPS) selection.appOption else selection.gameOption
-                                    SelectionChips(
-                                        items = optionList,
-                                        selected = optionList.firstOrNull { it.id == selectedId } ?: optionList.first(),
-                                        label = { it.name },
-                                        onSelect = { viewModel.selectOption(category, it.id) },
-                                    )
-                                }
-                            }
-                            if (hasTapTapRankings) {
-                                item(key = "rankings") {
-                                    SelectionChips(
-                                        items = GameRanking.entries,
-                                        selected = selection.gameRanking,
-                                        label = { stringResource(it.labelRes) },
-                                        onSelect = viewModel::selectGameRanking,
-                                    )
-                                }
-                            }
-                            if (hasXiaomiGameSubCategories) {
-                                item(key = "game-sub-categories") {
-                                    SelectionChips(
-                                        items = GameSubCategory.entries,
-                                        selected = selection.gameSubCategory,
-                                        label = { stringResource(it.labelRes) },
-                                        onSelect = viewModel::selectGameSubCategory,
-                                    )
-                                }
-                            }
-                            if (state.loading && state.items.isEmpty()) {
-                                item(key = "loading") {
-                                    LoadingBox(Modifier.fillParentMaxHeight(0.6f))
-                                }
-                            } else if (state.errorMessage.isNotEmpty()) {
-                                item(key = "error") {
-                                    MarketEmptyState(
-                                        title = state.errorMessage,
-                                        actionText = retryText,
-                                        onActionClick = { viewModel.refresh(category) },
-                                        modifier = Modifier.fillParentMaxHeight(0.6f),
-                                    )
-                                }
-                            } else if (!state.loading && state.items.isEmpty()) {
-                                item(key = "empty") {
-                                    MarketEmptyState(
-                                        title = noResults,
-                                        modifier = Modifier.fillParentMaxHeight(0.6f),
-                                    )
-                                }
-                            }
-                            items(state.items, key = { it.app.packageName }) { item ->
-                                val app = item.app
-                                val packageName = app.packageName
-                                val downloadState by remember(packageName) {
-                                    derivedStateOf { downloadStates.value[packageName] }
-                                }
-                                AppRow(
-                                    app = app,
-                                    modifier = Modifier,
-                                    actionText = when (item.actionKind) {
-                                        AppActionKind.INSTALL -> installText
-                                        AppActionKind.UPDATE -> updateText
-                                        AppActionKind.OPEN -> openText
-                                        AppActionKind.RESERVE -> reserveText
-                                    },
-                                    actionKind = item.actionKind,
-                                    downloadState = downloadState,
-                                    onOpenDetail = { onOpenDetail(app) },
-                                    onAction = { viewModel.onAction(item) },
-                                    onResumeDownload = { viewModel.download(app, item.actionKind == AppActionKind.UPDATE) },
-                                    onInstallDownloaded = viewModel::installDownloaded,
-                                    onCancel = viewModel::cancelDownload,
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        contentPadding = PaddingValues(
+                            start = PageHorizontalPadding,
+                            end = PageHorizontalPadding,
+                            top = PageVerticalPadding,
+                            bottom = innerPadding.calculateBottomPadding() + PageVerticalPadding,
+                        ),
+                    ) {
+                        if (hasAppSubCategories) {
+                            item(key = "sub-categories") {
+                                SelectionChips(
+                                    items = AppSubCategory.entries,
+                                    selected = selection.appSubCategory,
+                                    label = { stringResource(it.labelRes) },
+                                    onSelect = viewModel::selectSubCategory,
                                 )
                             }
-                            if (state.loadingMore) {
-                                item(key = "loadmore") { LoadingBox() }
+                        }
+                        if (hasDynamicOptions) {
+                            item(key = "options") {
+                                val selectedId = if (category == AppCategory.APPS) selection.appOption else selection.gameOption
+                                SelectionChips(
+                                    items = optionList,
+                                    selected = optionList.firstOrNull { it.id == selectedId } ?: optionList.first(),
+                                    label = { it.name },
+                                    onSelect = { viewModel.selectOption(category, it.id) },
+                                )
                             }
                         }
-                        CouiVerticalScrollBar(
-                            listState = listState,
-                            trackPadding = PaddingValues(top = topPadding, bottom = bottomPadding),
-                        )
+                        if (hasTapTapRankings) {
+                            item(key = "rankings") {
+                                SelectionChips(
+                                    items = GameRanking.entries,
+                                    selected = selection.gameRanking,
+                                    label = { stringResource(it.labelRes) },
+                                    onSelect = viewModel::selectGameRanking,
+                                )
+                            }
+                        }
+                        if (hasXiaomiGameSubCategories) {
+                            item(key = "game-sub-categories") {
+                                SelectionChips(
+                                    items = GameSubCategory.entries,
+                                    selected = selection.gameSubCategory,
+                                    label = { stringResource(it.labelRes) },
+                                    onSelect = viewModel::selectGameSubCategory,
+                                )
+                            }
+                        }
+                        if (state.loading && state.items.isEmpty()) {
+                            item(key = "loading") {
+                                LoadingBox(Modifier.fillParentMaxHeight(0.6f))
+                            }
+                        } else if (state.errorMessage.isNotEmpty()) {
+                            item(key = "error") {
+                                MarketEmptyState(
+                                    title = state.errorMessage,
+                                    actionText = retryText,
+                                    onAction = { viewModel.refresh(category) },
+                                    modifier = Modifier.fillParentMaxHeight(0.6f),
+                                )
+                            }
+                        } else if (!state.loading && state.items.isEmpty()) {
+                            item(key = "empty") {
+                                MarketEmptyState(
+                                    title = noResults,
+                                    modifier = Modifier.fillParentMaxHeight(0.6f),
+                                )
+                            }
+                        }
+                        items(state.items, key = { it.app.packageName }) { item ->
+                            val app = item.app
+                            val packageName = app.packageName
+                            val downloadState by remember(packageName) {
+                                derivedStateOf { downloadStates.value[packageName] }
+                            }
+                            AppRow(
+                                app = app,
+                                modifier = Modifier.animateItem(placementSpec = null),
+                                actionText = when (item.actionKind) {
+                                    AppActionKind.INSTALL -> installText
+                                    AppActionKind.UPDATE -> updateText
+                                    AppActionKind.OPEN -> openText
+                                    AppActionKind.RESERVE -> reserveText
+                                },
+                                actionKind = item.actionKind,
+                                downloadState = downloadState,
+                                onOpenDetail = { onOpenDetail(app) },
+                                onAction = { viewModel.onAction(item) },
+                                onResumeDownload = { viewModel.download(app, item.actionKind == AppActionKind.UPDATE) },
+                                onInstallDownloaded = viewModel::installDownloaded,
+                                onCancel = { viewModel.cancelDownload(packageName) },
+                            )
+                        }
+                        if (state.loadingMore) {
+                            item(key = "loadmore") { LoadingBox() }
+                        }
                     }
                 }
             }
@@ -297,16 +285,15 @@ private fun <T> SelectionChips(
     modifier: Modifier = Modifier,
 ) {
     FlowRow(
-        modifier = modifier,
+        modifier = modifier.padding(bottom = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items.forEach { item ->
-            val isSelected = item == selected
-            Chip(
-                selected = isSelected,
-                onClick = { onSelect(item) },
+            GlassChip(
                 label = label(item),
+                selected = item == selected,
+                onClick = { onSelect(item) },
             )
         }
     }

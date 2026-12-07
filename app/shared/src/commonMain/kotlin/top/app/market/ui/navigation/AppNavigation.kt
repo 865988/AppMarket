@@ -1,15 +1,27 @@
 package top.app.market.ui.navigation
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.unit.LayoutDirection
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
+import org.koin.compose.koinInject
+import org.koin.compose.viewmodel.koinViewModel
 import top.app.market.domain.model.market.AppSource
 import top.app.market.domain.model.market.MarketLink
 import top.app.market.domain.model.update.IgnoredUpdate
@@ -28,6 +40,7 @@ import top.app.market.ui.screen.TodayArticleScreen
 import top.app.market.ui.screen.UpdateHistoryScreen
 import top.app.market.viewmodel.AppDetailViewModel
 import top.app.market.viewmodel.AppUpdateViewModel
+import top.app.market.viewmodel.CategoryViewModel
 import top.app.market.viewmodel.DeviceProfileViewModel
 import top.app.market.viewmodel.DownloadingAppsViewModel
 import top.app.market.viewmodel.HistoricalVersionsViewModel
@@ -38,17 +51,9 @@ import top.app.market.viewmodel.ManualUpdateViewModel
 import top.app.market.viewmodel.SavedPackagesViewModel
 import top.app.market.viewmodel.SearchViewModel
 import top.app.market.viewmodel.ThemeSettingsViewModel
-import top.app.market.viewmodel.CategoryViewModel
 import top.app.market.viewmodel.TodayViewModel
 import top.app.market.viewmodel.UpdateHistoryViewModel
 import top.app.market.viewmodel.UpdatesViewModel
-import org.koin.compose.koinInject
-import org.koin.compose.viewmodel.koinViewModel
-import io.github.suqi8.coui.kmp.nav.core.NavDisplay
-import io.github.suqi8.coui.kmp.nav.core.NavDisplayEffects
-import io.github.suqi8.coui.kmp.nav.core.rememberNavBackStack
-import io.github.suqi8.coui.kmp.nav.core.rememberNavSystemCornerRadius
-import io.github.suqi8.coui.kmp.nav.transition.NavSwipeDirection
 
 @Composable
 fun AppNavigation(
@@ -61,7 +66,7 @@ fun AppNavigation(
     externalOpenDownloads: Boolean = false,
     onExternalDownloadsConsumed: () -> Unit = {},
 ) {
-    val backStack = rememberNavBackStack<Route>(Route.Main)
+    val backStack = remember { mutableStateListOf<Route>(Route.Main) }
     val navigator = remember { Navigator(backStack) }
     var pendingSearchKeyword by remember { mutableStateOf<String?>(null) }
 
@@ -71,11 +76,6 @@ fun AppNavigation(
     val installerSettingsViewModel = koinViewModel<InstallerSettingsViewModel>()
     val todayViewModel = koinViewModel<TodayViewModel>()
     val categoryViewModel = koinViewModel<CategoryViewModel>()
-    val swipeBackDirection = if (LocalLayoutDirection.current == LayoutDirection.Rtl) {
-        NavSwipeDirection.RightToLeft
-    } else {
-        NavSwipeDirection.LeftToRight
-    }
 
     LaunchedEffect(externalDetailLink, externalDetailQuery) {
         val link = externalDetailLink ?: return@LaunchedEffect
@@ -83,7 +83,6 @@ fun AppNavigation(
         onExternalDetailConsumed(link)
     }
 
-    // 外部搜索链接：先回主页面，再交由主页面切页执行
     LaunchedEffect(externalSearchKeyword) {
         val keyword = externalSearchKeyword ?: return@LaunchedEffect
         navigator.popUntil { it is Route.Main }
@@ -99,72 +98,91 @@ fun AppNavigation(
         onExternalDownloadsConsumed()
     }
 
+    val backState = rememberNavigationEventState(NavigationEventInfo.None)
+    NavigationBackHandler(
+        state = backState,
+        isBackEnabled = backStack.size > 1,
+        onBackCompleted = { navigator.pop() },
+    )
+
     CompositionLocalProvider(LocalNavigator provides navigator) {
         ClipboardLinkPrompt(onOpen = { navigator.openMarketLink(it) })
-        NavDisplay(
-            backStack = backStack,
-            onBack = { navigator.pop() },
-            effects = NavDisplayEffects(
-                enableCornerClip = true,
-                cornerClipRadius = rememberNavSystemCornerRadius(),
-                dimAmount = 0.5f,
-            ),
-        ) {
-            entry<Route.Main> {
-                MainPage(
+        val currentRoute = backStack.lastOrNull() ?: Route.Main
+        AnimatedContent(
+            targetState = currentRoute,
+            transitionSpec = {
+                val popping = navigator.lastPopped
+                if (popping) {
+                    (slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { -(it * 0.10f).toInt() } +
+                        fadeIn(tween(220, easing = FastOutSlowInEasing))) togetherWith
+                        (slideOutHorizontally(tween(220, easing = FastOutSlowInEasing)) { (it * 0.14f).toInt() } +
+                            fadeOut(tween(180)))
+                } else {
+                    (slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { (it * 0.14f).toInt() } +
+                        fadeIn(tween(220, easing = FastOutSlowInEasing))) togetherWith
+                        (slideOutHorizontally(tween(220, easing = FastOutSlowInEasing)) { -(it * 0.08f).toInt() } +
+                            fadeOut(tween(180)))
+                }
+            },
+            label = "appNav",
+        ) { route ->
+            when (route) {
+                Route.Main -> MainPage(
                     navigator = navigator,
                     updatesViewModel = updatesViewModel,
                     searchViewModel = searchViewModel,
                     installerSettingsViewModel = installerSettingsViewModel,
                     todayViewModel = todayViewModel,
                     categoryViewModel = categoryViewModel,
+                    appUpdateViewModel = appUpdateViewModel,
                     pendingSearchKeyword = pendingSearchKeyword,
                     onPendingSearchConsumed = { pendingSearchKeyword = null },
                 )
-            }
-            entry<Route.AppDetail>(swipeDismiss = swipeBackDirection) { route ->
-                val vm = koinViewModel<AppDetailViewModel>()
-                AppDetailScreen(
-                    viewModel = vm,
-                    appId = route.appId,
-                    packageName = route.packageName,
-                    externalQuery = route.externalQuery,
-                    source = route.source,
-                    onOpenDetail = {
-                        preloadManager.rememberPreview(it)
-                        navigator.push(
-                            Route.AppDetail(
-                                it.appId,
-                                it.packageName,
-                                it.displayName,
-                                source = it.source,
+
+                is Route.AppDetail -> {
+                    val vm = koinViewModel<AppDetailViewModel>(key = "detail:${route.source}:${route.packageName}:${route.appId}")
+                    AppDetailScreen(
+                        viewModel = vm,
+                        appId = route.appId,
+                        packageName = route.packageName,
+                        externalQuery = route.externalQuery,
+                        source = route.source,
+                        onOpenDetail = {
+                            preloadManager.rememberPreview(it)
+                            navigator.push(
+                                Route.AppDetail(
+                                    it.appId,
+                                    it.packageName,
+                                    it.displayName,
+                                    source = it.source,
+                                )
                             )
-                        )
-                    },
-                    onOpenHistory = { app ->
-                        navigator.push(
-                            Route.HistoricalVersions(
-                                appId = if (app.source == AppSource.WANDOUJIA) app.appId else 0L,
-                                packageName = app.packageName,
-                                displayName = app.displayName,
+                        },
+                        onOpenHistory = { app ->
+                            navigator.push(
+                                Route.HistoricalVersions(
+                                    appId = if (app.source == AppSource.WANDOUJIA) app.appId else 0L,
+                                    packageName = app.packageName,
+                                    displayName = app.displayName,
+                                )
                             )
-                        )
-                    },
-                    onBack = { navigator.pop() },
-                )
-            }
-            entry<Route.HistoricalVersions>(swipeDismiss = swipeBackDirection) { route ->
-                val vm = koinViewModel<HistoricalVersionsViewModel>()
-                HistoricalVersionsScreen(
-                    viewModel = vm,
-                    appId = route.appId,
-                    packageName = route.packageName,
-                    displayName = route.displayName,
-                    onBack = { navigator.pop() },
-                )
-            }
-            entry<Route.TodayArticle>(swipeDismiss = swipeBackDirection) { route ->
-                TodayArticleScreen(
+                        },
+                        onBack = { navigator.pop() },
+                    )
+                }
+
+                is Route.HistoricalVersions -> {
+                    val vm = koinViewModel<HistoricalVersionsViewModel>(key = "history:${route.packageName}")
+                    HistoricalVersionsScreen(
+                        viewModel = vm,
+                        appId = route.appId,
+                        packageName = route.packageName,
+                        displayName = route.displayName,
+                        onBack = { navigator.pop() },
+                    )
+                }
+
+                is Route.TodayArticle -> TodayArticleScreen(
                     rId = route.rId,
                     viewModel = todayViewModel,
                     onOpenApp = {
@@ -180,107 +198,114 @@ fun AppNavigation(
                     },
                     onBack = { navigator.pop() },
                 )
-            }
-            entry<Route.DeviceProfile>(swipeDismiss = swipeBackDirection) {
-                val vm = koinViewModel<DeviceProfileViewModel>()
-                DeviceProfileScreen(vm, onBack = { navigator.pop() })
-            }
-            entry<Route.IgnoredApps>(swipeDismiss = swipeBackDirection) {
-                val vm = koinViewModel<IgnoredAppsViewModel>()
-                IgnoredAppsScreen(
-                    viewModel = vm,
-                    onOpenDetail = {
-                        val activeSource = updatesViewModel.updateSource.value
-                        navigator.push(ignoredDetailRoute(it, activeSource))
-                    },
-                    onBack = { navigator.pop() },
-                )
-            }
-            entry<Route.ManualUpdate>(swipeDismiss = swipeBackDirection) {
-                val vm = koinViewModel<ManualUpdateViewModel>()
-                ManualUpdateScreen(
-                    viewModel = vm,
-                    onOpenDetail = {
-                        preloadManager.rememberPreview(it)
-                        navigator.push(
-                            Route.AppDetail(
-                                it.appId,
-                                it.packageName,
-                                it.displayName,
-                                source = it.source,
+
+                Route.DeviceProfile -> {
+                    val vm = koinViewModel<DeviceProfileViewModel>()
+                    DeviceProfileScreen(vm, onBack = { navigator.pop() })
+                }
+
+                Route.IgnoredApps -> {
+                    val vm = koinViewModel<IgnoredAppsViewModel>()
+                    IgnoredAppsScreen(
+                        viewModel = vm,
+                        onOpenDetail = {
+                            val activeSource = updatesViewModel.updateSource.value
+                            navigator.push(ignoredDetailRoute(it, activeSource))
+                        },
+                        onBack = { navigator.pop() },
+                    )
+                }
+
+                Route.ManualUpdate -> {
+                    val vm = koinViewModel<ManualUpdateViewModel>()
+                    ManualUpdateScreen(
+                        viewModel = vm,
+                        onOpenDetail = {
+                            preloadManager.rememberPreview(it)
+                            navigator.push(
+                                Route.AppDetail(
+                                    it.appId,
+                                    it.packageName,
+                                    it.displayName,
+                                    source = it.source,
+                                )
                             )
-                        )
-                    },
-                    onBack = { navigator.pop() },
-                )
-            }
-            entry<Route.UpdateHistory>(swipeDismiss = swipeBackDirection) {
-                val vm = koinViewModel<UpdateHistoryViewModel>()
-                UpdateHistoryScreen(
-                    viewModel = vm,
-                    onOpenDetail = {
-                        navigator.push(
-                            Route.AppDetail(
-                                it.appId,
-                                it.packageName,
-                                it.displayName,
-                                source = it.source
-                                    ?: updatesViewModel.updateSource.value,
+                        },
+                        onBack = { navigator.pop() },
+                    )
+                }
+
+                Route.UpdateHistory -> {
+                    val vm = koinViewModel<UpdateHistoryViewModel>()
+                    UpdateHistoryScreen(
+                        viewModel = vm,
+                        onOpenDetail = {
+                            navigator.push(
+                                Route.AppDetail(
+                                    it.appId,
+                                    it.packageName,
+                                    it.displayName,
+                                    source = it.source ?: updatesViewModel.updateSource.value,
+                                )
                             )
-                        )
-                    },
-                    onBack = { navigator.pop() },
-                )
-            }
-            entry<Route.SavedPackages>(swipeDismiss = swipeBackDirection) {
-                val vm = koinViewModel<SavedPackagesViewModel>()
-                SavedPackagesScreen(
-                    viewModel = vm,
-                    onBack = { navigator.pop() },
-                )
-            }
-            entry<Route.DownloadingApps>(swipeDismiss = swipeBackDirection) {
-                val vm = koinViewModel<DownloadingAppsViewModel>()
-                DownloadingAppsScreen(
-                    viewModel = vm,
-                    onOpenDetail = {
-                        val source = it.source
-                            ?: updatesViewModel.searchSources.value.firstOrNull()
-                            ?: AppSource.Default.first()
-                        navigator.push(
-                            Route.AppDetail(
-                                it.appId,
-                                it.packageName,
-                                it.displayName,
-                                source = source,
+                        },
+                        onBack = { navigator.pop() },
+                    )
+                }
+
+                Route.SavedPackages -> {
+                    val vm = koinViewModel<SavedPackagesViewModel>()
+                    SavedPackagesScreen(viewModel = vm, onBack = { navigator.pop() })
+                }
+
+                Route.DownloadingApps -> {
+                    val vm = koinViewModel<DownloadingAppsViewModel>()
+                    DownloadingAppsScreen(
+                        viewModel = vm,
+                        onOpenDetail = {
+                            val source = it.source
+                                ?: updatesViewModel.searchSources.value.firstOrNull()
+                                ?: AppSource.Default.first()
+                            navigator.push(
+                                Route.AppDetail(
+                                    it.appId,
+                                    it.packageName,
+                                    it.displayName,
+                                    source = source,
+                                )
                             )
-                        )
-                    },
+                        },
+                        onBack = { navigator.pop() },
+                    )
+                }
+
+                Route.InstallerSettings -> InstallerSettingsScreen(
+                    installerSettingsViewModel,
                     onBack = { navigator.pop() },
                 )
-            }
-            entry<Route.InstallerSettings>(swipeDismiss = swipeBackDirection) {
-                InstallerSettingsScreen(installerSettingsViewModel, onBack = { navigator.pop() })
-            }
-            entry<Route.InstalledApps>(swipeDismiss = swipeBackDirection) {
-                val vm = koinViewModel<InstalledAppsViewModel>()
-                InstalledAppsScreen(
-                    viewModel = vm,
-                    onOpenDetail = { pkg, source -> navigator.openInstalledPackageDetail(pkg, source) },
-                    onBack = { navigator.pop() },
-                )
-            }
-            entry<Route.About>(swipeDismiss = swipeBackDirection) {
-                val uriHandler = LocalUriHandler.current
-                AboutScreen(
-                    updateViewModel = appUpdateViewModel,
-                    onBack = { navigator.pop() },
-                    onOpenUrl = { uriHandler.openUri(it) },
-                )
-            }
-            entry<Route.ThemeSettings>(swipeDismiss = swipeBackDirection) {
-                val vm = koinViewModel<ThemeSettingsViewModel>()
-                ThemeSettingsScreen(vm, onBack = { navigator.pop() })
+
+                Route.InstalledApps -> {
+                    val vm = koinViewModel<InstalledAppsViewModel>()
+                    InstalledAppsScreen(
+                        viewModel = vm,
+                        onOpenDetail = { pkg, source -> navigator.openInstalledPackageDetail(pkg, source) },
+                        onBack = { navigator.pop() },
+                    )
+                }
+
+                Route.About -> {
+                    val uriHandler = LocalUriHandler.current
+                    AboutScreen(
+                        updateViewModel = appUpdateViewModel,
+                        onBack = { navigator.pop() },
+                        onOpenUrl = { uriHandler.openUri(it) },
+                    )
+                }
+
+                Route.ThemeSettings -> {
+                    val vm = koinViewModel<ThemeSettingsViewModel>()
+                    ThemeSettingsScreen(vm, onBack = { navigator.pop() })
+                }
             }
         }
     }
@@ -297,11 +322,6 @@ internal fun ignoredDetailRoute(entry: IgnoredUpdate, activeSource: AppSource): 
     )
 }
 
-/**
- * 打开商店链接对应的详情页：链接指明的来源优先，未指明（通用 market://、Google Play 等）时用小米。
- * 小米详情沿用链接原有查询参数（含 ref 等），其余来源按包名 / 站内 id 加载。
- * vivo / OPPO / 三星 / 豌豆荚的详情需要站内 id，只带包名时按包名查不到，改由小米打开。
- */
 internal fun Navigator.openMarketLink(link: MarketLink, xiaomiQuery: String? = null) {
     if (link.packageName.isBlank() && link.storeAppId <= 0L) return
     val source = link.source
@@ -317,8 +337,13 @@ internal fun Navigator.openMarketLink(link: MarketLink, xiaomiQuery: String? = n
     if (current() != target) push(target)
 }
 
-/** 仅凭包名即可加载详情的来源（已用真实请求验证）。 */
-private val PackageResolvableSources = setOf(AppSource.XIAOMI, AppSource.HUAWEI, AppSource.HONOR, AppSource.TAPTAP, AppSource.COOLAPK)
+private val PackageResolvableSources = setOf(
+    AppSource.XIAOMI,
+    AppSource.HUAWEI,
+    AppSource.HONOR,
+    AppSource.TAPTAP,
+    AppSource.COOLAPK,
+)
 
 internal fun Navigator.openInstalledPackageDetail(
     pkg: top.app.market.domain.model.installed.InstalledPackage,

@@ -4,29 +4,31 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -35,8 +37,27 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -55,43 +76,37 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toSize
-import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import coil3.SingletonImageLoader
-import coil3.compose.AsyncImagePainter
 import coil3.compose.LocalPlatformContext
-import coil3.compose.rememberAsyncImagePainter
 import coil3.request.ImageRequest
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.datetime.number
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.koinInject
 import top.app.market.domain.model.download.DownloadState
 import top.app.market.domain.model.market.AppComment
 import top.app.market.domain.model.market.AppDetail
@@ -99,11 +114,10 @@ import top.app.market.domain.model.market.AppPromotion
 import top.app.market.domain.model.market.AppScreenshot
 import top.app.market.domain.model.market.AppSource
 import top.app.market.domain.model.market.AppVideo
-import top.app.market.domain.model.market.MarketLink
 import top.app.market.domain.model.market.MarketAppInfo
+import top.app.market.domain.model.market.MarketLink
 import top.app.market.domain.model.market.ScreenshotOrientation
 import top.app.market.domain.model.market.isDownloadBlocked
-import top.app.market.domain.model.market.isReservation
 import top.app.market.platform.ImageSaveResult
 import top.app.market.platform.ShareResult
 import top.app.market.platform.UiPlatform
@@ -129,9 +143,6 @@ import top.app.market.resources.image_save_unsupported
 import top.app.market.resources.image_saved
 import top.app.market.resources.introduction
 import top.app.market.resources.more_options
-import top.app.market.resources.share
-import top.app.market.resources.share_failed
-import top.app.market.resources.share_link_copied
 import top.app.market.resources.no_other_app_store
 import top.app.market.resources.num_comments
 import top.app.market.resources.open
@@ -145,8 +156,12 @@ import top.app.market.resources.reinstall
 import top.app.market.resources.reserve
 import top.app.market.resources.same_developer
 import top.app.market.resources.save_image
+import top.app.market.resources.share
+import top.app.market.resources.share_failed
+import top.app.market.resources.share_link_copied
 import top.app.market.resources.tap_to_open
 import top.app.market.resources.update
+import top.app.market.resources.video_close
 import top.app.market.resources.video_play
 import top.app.market.resources.view_more
 import top.app.market.resources.view_offer
@@ -155,80 +170,42 @@ import top.app.market.ui.component.AppAsyncImage
 import top.app.market.ui.component.AppButton
 import top.app.market.ui.component.AppIcon
 import top.app.market.ui.component.AppVideoViewer
-import top.app.market.ui.component.CollapsibleMarketScaffold
-import top.app.market.ui.component.CouiVerticalScrollBar
+import top.app.market.ui.component.GlassCard
+import top.app.market.ui.component.GlassDivider
+import top.app.market.ui.component.GlassPreferenceRow
+import top.app.market.ui.component.GlassSectionTitle
 import top.app.market.ui.component.LoadingBox
 import top.app.market.ui.component.MarketEmptyState
+import top.app.market.ui.component.MarketScaffold
 import top.app.market.ui.component.PageHorizontalPadding
 import top.app.market.ui.component.PageVerticalPadding
 import top.app.market.ui.component.RelatedAppsCard
-import top.app.market.ui.component.blur.panelBlur
+import top.app.market.ui.component.SmallTagBadge
 import top.app.market.ui.model.AppActionKind
 import top.app.market.ui.model.actionKind
-import top.app.market.ui.util.LocalStripAppNameSubtitle
-import top.app.market.ui.util.allowColorSampling
 import top.app.market.ui.util.animatedRect
 import top.app.market.ui.util.appDisplayName
+import top.app.market.ui.util.appSourceLabel
 import top.app.market.ui.util.formatCount
 import top.app.market.ui.util.formatSize
 import top.app.market.ui.util.installActionText
 import top.app.market.ui.util.localDateOf
-import top.app.market.ui.util.splitAppDisplayName
-import top.app.market.ui.util.topRegionLuminance
 import top.app.market.viewmodel.AppDetailViewModel
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.datetime.number
-import org.jetbrains.compose.resources.painterResource
-import org.jetbrains.compose.resources.stringResource
-import org.koin.compose.koinInject
-import io.github.suqi8.coui.kmp.basic.ButtonDefaults
-import io.github.suqi8.coui.kmp.basic.Card
-import io.github.suqi8.coui.kmp.basic.CardDefaults
-import io.github.suqi8.coui.kmp.basic.DropdownImpl
-import io.github.suqi8.coui.kmp.basic.Icon
-import io.github.suqi8.coui.kmp.basic.IconButton
-import io.github.suqi8.coui.kmp.basic.ListPopupColumn
-import io.github.suqi8.coui.kmp.basic.PopupPositionProvider
-import io.github.suqi8.coui.kmp.basic.ScrollBehavior
-import io.github.suqi8.coui.kmp.basic.SmallTitle
-import io.github.suqi8.coui.kmp.basic.Text
-import io.github.suqi8.coui.kmp.blur.MaterialBlurDefaults
-import io.github.suqi8.coui.kmp.icon.COUIIcons
-import io.github.suqi8.coui.kmp.icon.extended.More
-import io.github.suqi8.coui.kmp.icon.extended.Play
-import io.github.suqi8.coui.kmp.layout.BottomSheetDefaults
-import io.github.suqi8.coui.kmp.overlay.OverlayBottomSheet
-import io.github.suqi8.coui.kmp.overlay.OverlayListPopup
-import io.github.suqi8.coui.kmp.squircle.squircleBackground
-import io.github.suqi8.coui.kmp.squircle.squircleClip
-import io.github.suqi8.coui.kmp.squircle.squircleSurface
-import io.github.suqi8.coui.kmp.theme.COUITheme
-import io.github.suqi8.coui.kmp.utils.overScrollVertical
-import io.github.suqi8.coui.kmp.utils.rememberCOUIFlingBehavior
-import io.github.suqi8.coui.kmp.utils.scrollEndHaptic
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
 
-private val PREVIEW_ITEM_HEIGHT = 200.dp
+private val PREVIEW_ITEM_HEIGHT = 210.dp
 private val PROMOTION_PREVIEW_WIDTH = 256.dp
 private const val PORTRAIT_SCREENSHOT_RATIO = 5f / 9f
 private val PORTRAIT_PREVIEW_WIDTH = PREVIEW_ITEM_HEIGHT * PORTRAIT_SCREENSHOT_RATIO
 private const val SCREENSHOT_VIEWER_RATIO_TIMEOUT_MS = 1_200L
 private const val SCREENSHOT_RATIO_SAMPLE_PX = 256
 
-private const val SCREENSHOT_VIEWER_ANIM_MS = 400
+private const val SCREENSHOT_VIEWER_ANIM_MS = 360
 private const val SCREENSHOT_CORNER_DP = 16f
 private const val LANDSCAPE_SCREENSHOT_RATIO = 16f / 9f
-
 private const val PROMOTION_EXPANDED_RATIO = 9f / 16f
-private val PROMOTION_SHEET_MAX_WIDTH = 420.dp
-
-// miuix sheet 把手区 24dp + 空标题行 18dp
-private val PROMOTION_SHEET_CHROME_HEIGHT = 42.dp
 
 @Composable
 fun AppDetailScreen(
@@ -258,7 +235,6 @@ fun AppDetailScreen(
     val current = state.detail
     val currentActionKind = state.actionKind
     val currentPackageName = current?.app?.packageName
-    // 进度每变 1% 就是新值：只传 State，顶层仅订阅离散布尔，读取下沉到按钮与菜单
     val currentDownloadState = remember(currentPackageName) {
         derivedStateOf { currentPackageName?.let { downloadStates.value[it] } }
     }
@@ -303,7 +279,6 @@ fun AppDetailScreen(
     val shareFailedText = stringResource(Res.string.share_failed)
     val shareApp: () -> Unit = {
         current?.app?.let { app ->
-            // 仅 TapTap 需要站内 id 才能还原，其余来源只带包名与来源
             val link = MarketLink(app.packageName, app.source, app.appId.takeIf { app.source == AppSource.TAPTAP } ?: 0L)
             when (uiPlatform.shareText("$collapsedTitle\n${link.toUnifiedUri()}")) {
                 ShareResult.Shared -> Unit
@@ -325,36 +300,10 @@ fun AppDetailScreen(
 
     SelectionContainer(modifier = Modifier.fillMaxSize()) {
         Box(modifier = Modifier.fillMaxSize()) {
-            CollapsibleMarketScaffold(
+            MarketScaffold(
                 title = collapsedTitle,
                 onBack = onBack,
                 actions = {
-                    if (current != null && actionKind != null) {
-                        DetailActionButton(
-                            packageName = current.app.packageName,
-                            actionText = actionText,
-                            actionKind = actionKind,
-                            downloadStateProvider = currentDownloadState,
-                            enabled = actionKind == AppActionKind.OPEN || !current.app.isDownloadBlocked(),
-                            onAction = {
-                                when (actionKind) {
-                                    AppActionKind.OPEN -> viewModel.openApp(current.app)
-                                    AppActionKind.INSTALL, AppActionKind.UPDATE -> viewModel.install(current.app)
-                                    AppActionKind.RESERVE -> Unit
-                                }
-                            },
-                            onResumeDownload = {
-                                when (actionKind) {
-                                    AppActionKind.OPEN -> viewModel.redownload(current.app)
-                                    AppActionKind.INSTALL, AppActionKind.UPDATE -> viewModel.install(current.app)
-                                    AppActionKind.RESERVE -> Unit
-                                }
-                            },
-                            onInstallDownloaded = viewModel::installDownloaded,
-                            onCancel = viewModel::cancelDownload,
-                            minHeight = 32.dp,
-                        )
-                    }
                     if (current != null) {
                         DetailMoreMenu(
                             canOpenOtherAppStore = canOpenOtherAppStore,
@@ -364,87 +313,40 @@ fun AppDetailScreen(
                             onOpenOtherAppStore = { openInOtherAppStore(current.app.packageName) },
                             onRedownload = { viewModel.redownload(current.app) },
                             onClearDownload = { viewModel.clearDownload(current.app.packageName) },
-                            modifier = Modifier.padding(start = 8.dp),
                         )
                     }
                 },
-                expandedContent = {
-                    if (current != null && actionKind != null) {
-                        Box(Modifier.padding(bottom = 12.dp)) {
-                            AppDetailHeading(
-                                detail = current,
-                                actionText = actionText,
-                                actionKind = actionKind,
-                                downloadStateProvider = currentDownloadState,
-                                canOpenOtherAppStore = canOpenOtherAppStore,
-                                canRedownload = canRedownload,
-                                canCancelDownload = canCancelDownload,
-                                onShare = shareApp,
-                                onOpenOtherAppStore = { openInOtherAppStore(current.app.packageName) },
-                                onRedownload = { viewModel.redownload(current.app) },
-                                onClearDownload = { viewModel.clearDownload(current.app.packageName) },
-                                onAction = {
-                                    when (actionKind) {
-                                        AppActionKind.OPEN -> viewModel.openApp(current.app)
-                                        AppActionKind.INSTALL, AppActionKind.UPDATE -> viewModel.install(
-                                            current.app
-                                        )
-
-                                        AppActionKind.RESERVE -> Unit
-                                    }
-                                },
-                                onResumeDownload = {
-                                    when (actionKind) {
-                                        AppActionKind.OPEN -> viewModel.redownload(current.app)
-                                        AppActionKind.INSTALL, AppActionKind.UPDATE -> viewModel.install(
-                                            current.app
-                                        )
-
-                                        AppActionKind.RESERVE -> Unit
-                                    }
-                                },
-                                onInstallDownloaded = viewModel::installDownloaded,
-                                onCancel = viewModel::cancelDownload,
-                                onSaveImage = saveImage,
-                            )
-                        }
-                    }
-                },
-            ) { innerPadding, backdropModifier, scrollBehavior ->
-                val layoutDirection = LocalLayoutDirection.current
+            ) { innerPadding ->
+                val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                 val contentPadding = PaddingValues(
-                    start = innerPadding.calculateStartPadding(layoutDirection),
-                    end = innerPadding.calculateEndPadding(layoutDirection),
+                    start = PageHorizontalPadding,
+                    end = PageHorizontalPadding,
                     top = innerPadding.calculateTopPadding() + PageVerticalPadding,
-                    bottom = innerPadding.calculateBottomPadding() + PageVerticalPadding,
+                    bottom = innerPadding.calculateBottomPadding() + PageVerticalPadding + navBottom,
                 )
                 Crossfade(
                     targetState = phase,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(COUITheme.colorScheme.backgroundWithCard)
-                        .then(backdropModifier),
+                    modifier = Modifier.fillMaxSize(),
                     label = "detail",
                 ) { target ->
                     when (target) {
-                        DetailPhase.Loading -> LoadingBox(Modifier.fillMaxSize())
+                        DetailPhase.Loading -> LoadingBox(Modifier.fillMaxSize().padding(innerPadding))
                         DetailPhase.Error -> MarketEmptyState(
                             title = state.errorMessage,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = 32.dp),
+                            modifier = Modifier.fillMaxSize().padding(innerPadding),
                         )
 
                         DetailPhase.Content -> current?.let { detail ->
                             AppDetailContent(
                                 current = detail,
                                 isPlaceholder = state.isPlaceholder && state.loading,
-                                downloadStates = downloadStates,
+                                actionText = actionText,
+                                actionKind = actionKind ?: AppActionKind.INSTALL,
+                                currentDownloadState = currentDownloadState,
                                 showComments = showComments,
                                 showSameDeveloper = showSameDeveloper,
                                 showPromotions = showPromotions,
                                 contentPadding = contentPadding,
-                                scrollBehavior = scrollBehavior,
                                 viewModel = viewModel,
                                 uiPlatform = uiPlatform,
                                 saveImage = saveImage,
@@ -469,9 +371,11 @@ fun AppDetailScreen(
             current?.takeIf { expandedScreenshot >= 0 && it.screenshots.isNotEmpty() }?.let { detail ->
                 ScreenshotViewer(
                     screenshots = detail.screenshots,
+                    packageName = detail.app.packageName,
                     cardBounds = screenshotCardBounds,
                     initialPage = expandedScreenshot.coerceIn(0, detail.screenshots.lastIndex),
                     onPageChange = { expandedScreenshot = it },
+                    onSaveImage = saveImage,
                     onClosed = { expandedScreenshot = -1 },
                 )
             }
@@ -489,16 +393,18 @@ fun AppDetailScreen(
 
 private enum class DetailPhase { Loading, Error, Content }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AppDetailContent(
     current: AppDetail,
     isPlaceholder: Boolean,
-    downloadStates: State<Map<String, DownloadState>>,
+    actionText: String,
+    actionKind: AppActionKind,
+    currentDownloadState: State<DownloadState?>,
     showComments: Boolean,
     showSameDeveloper: Boolean,
     showPromotions: Boolean,
     contentPadding: PaddingValues,
-    scrollBehavior: ScrollBehavior,
     viewModel: AppDetailViewModel,
     uiPlatform: UiPlatform,
     saveImage: (String, String) -> Unit,
@@ -511,8 +417,6 @@ private fun AppDetailContent(
     playingVideoUrl: String?,
     onVideoCardPositioned: (String, Rect?) -> Unit,
 ) {
-    val installText = installActionText()
-    val reserveText = stringResource(Res.string.reserve)
     val previewTitle = stringResource(Res.string.preview)
     val promotionsTitle = stringResource(Res.string.featured_offers)
     val appInfoTitle = stringResource(Res.string.app_info)
@@ -522,10 +426,9 @@ private fun AppDetailContent(
     val commentCount = maxOf(current.commentCount, current.comments.size.toLong())
     val commentsLabel = stringResource(
         Res.string.num_comments,
-        formatCount(commentCount).ifBlank { "0" }
+        formatCount(commentCount).ifBlank { "0" },
     )
     val commentsTitle = stringResource(Res.string.comments_and_scores)
-
     val sameDeveloperTitle = stringResource(Res.string.same_developer)
     val ageLabel = stringResource(Res.string.age_rating)
     val downloadCountLabel = stringResource(Res.string.download_count)
@@ -538,7 +441,6 @@ private fun AppDetailContent(
     val versionLabel = stringResource(Res.string.app_version)
     val updateTimeLabel = stringResource(Res.string.app_update_time)
     val introduction = current.introduction.ifBlank { current.brief }
-    val stripNameSubtitle = LocalStripAppNameSubtitle.current
     val uriHandler = LocalUriHandler.current
     var showCommentsSheet by rememberSaveable(current.app.appId) { mutableStateOf(false) }
     var showPromotionSheet by rememberSaveable(current.app.appId) { mutableStateOf(false) }
@@ -547,559 +449,653 @@ private fun AppDetailContent(
 
     val listState = rememberLazyListState()
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxSize()
-                .scrollEndHaptic()
-                .overScrollVertical()
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
-            contentPadding = contentPadding,
-            verticalArrangement = Arrangement.spacedBy(20.dp),
-            flingBehavior = rememberCOUIFlingBehavior(),
-        ) {
-            item(key = "stats") {
-                AppDetailStatsRow(
-                    rating = formatRating(current.app.ratingScore),
-                    reviews = commentsLabel,
-                    downloads = current.downloadCount
-                        .takeUnless { current.app.source == AppSource.SAMSUNG }
-                        ?.let { formatCount(it).ifBlank { "0" } },
-                    downloadsLabel = downloadCountLabel,
-                    appSize = formatSize(current.app.apkSize).ifBlank { "--" },
-                    appSizeLabel = appSizeLabel,
-                    ageClassification = current.ageClassification,
-                    ageLabel = ageLabel,
-                    onReviewsClick = if (current.comments.isNotEmpty()) {
-                        { showCommentsSheet = true }
-                    } else {
-                        null
-                    },
-                )
-            }
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = contentPadding,
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        // 1. Hero frosted GlassCard
+        item(key = "hero") {
+            AppDetailHeroCard(
+                current = current,
+                actionText = actionText,
+                actionKind = actionKind,
+                downloadState = currentDownloadState.value,
+                rating = formatRating(current.app.ratingScore),
+                commentsLabel = commentsLabel,
+                downloads = current.downloadCount
+                    .takeUnless { current.app.source == AppSource.SAMSUNG }
+                    ?.let { formatCount(it).ifBlank { "0" } },
+                downloadsLabel = downloadCountLabel,
+                appSize = formatSize(current.app.apkSize).ifBlank { "--" },
+                appSizeLabel = appSizeLabel,
+                versionLabel = versionLabel,
+                ageLabel = ageLabel,
+                onReviewsClick = if (current.comments.isNotEmpty()) {
+                    { showCommentsSheet = true }
+                } else {
+                    null
+                },
+                onAction = {
+                    when (actionKind) {
+                        AppActionKind.OPEN -> viewModel.openApp(current.app)
+                        AppActionKind.INSTALL, AppActionKind.UPDATE -> viewModel.install(current.app)
+                        AppActionKind.RESERVE -> Unit
+                    }
+                },
+                onResumeDownload = {
+                    when (actionKind) {
+                        AppActionKind.OPEN -> viewModel.redownload(current.app)
+                        AppActionKind.INSTALL, AppActionKind.UPDATE -> viewModel.install(current.app)
+                        AppActionKind.RESERVE -> Unit
+                    }
+                },
+                onInstallDownloaded = viewModel::installDownloaded,
+                onCancel = { viewModel.cancelDownload(current.app.packageName) },
+                onSaveImage = saveImage,
+            )
+        }
 
-            val showPromotionsSection = showPromotions && current.promotions.isNotEmpty()
-            if (isPlaceholder || showPromotionsSection || current.videos.isNotEmpty() || current.screenshots.isNotEmpty() || introduction.isNotBlank() || current.changeLog.isNotBlank()) {
-                item(key = "preview") {
-                    PreviewAndIntroductionSection(
-                        current = current,
-                        isPlaceholder = isPlaceholder,
-                        showPromotions = showPromotionsSection,
-                        promotionsTitle = promotionsTitle,
-                        screenshotsTitle = previewTitle,
-                        hiddenScreenshot = hiddenScreenshot,
-                        onExpandScreenshot = onExpandScreenshot,
-                        onScreenshotCardPositioned = onScreenshotCardPositioned,
-                        onPlayVideo = onPlayVideo,
-                        playingVideoUrl = playingVideoUrl,
-                        onVideoCardPositioned = onVideoCardPositioned,
-                        introduction = introduction,
-                        onOpenPromotion = {
-                            promotionSheetIndex = it
-                            showPromotionSheet = true
-                        },
-                        onSaveImage = saveImage,
+        // 2. Promotions carousel
+        val showPromotionsSection = showPromotions && current.promotions.isNotEmpty()
+        if (showPromotionsSection) {
+            item(key = "promotions") {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    GlassSectionTitle(text = promotionsTitle)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        itemsIndexed(
+                            current.promotions,
+                            key = { _, promotion -> promotion.previewImageUrl },
+                        ) { index, promotion ->
+                            PromotionPreview(
+                                promotion = promotion,
+                                fileName = "${current.app.packageName}_promotion_${index + 1}",
+                                onClick = {
+                                    promotionSheetIndex = index
+                                    showPromotionSheet = true
+                                },
+                                onSaveImage = saveImage,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Screenshots & Videos carousel
+        if (isPlaceholder || current.videos.isNotEmpty() || current.screenshots.isNotEmpty()) {
+            item(key = "media") {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    GlassSectionTitle(text = previewTitle)
+                    LazyRow(
+                        modifier = Modifier.height(PREVIEW_ITEM_HEIGHT),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        if (isPlaceholder && current.videos.isEmpty() && current.screenshots.isEmpty()) {
+                            items(3, key = { "skeleton_$it" }) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(PORTRAIT_PREVIEW_WIDTH)
+                                        .height(PREVIEW_ITEM_HEIGHT)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)),
+                                )
+                            }
+                        } else {
+                            itemsIndexed(
+                                current.videos,
+                                key = { _, video -> video.url },
+                            ) { _, video ->
+                                VideoPreviewCard(
+                                    video = video,
+                                    hidden = video.url == playingVideoUrl,
+                                    onClick = { onPlayVideo(video) },
+                                    onPositioned = { bounds -> onVideoCardPositioned(video.url, bounds) },
+                                )
+                            }
+                            itemsIndexed(
+                                current.screenshots,
+                                key = { _, shot -> shot.url },
+                            ) { index, shot ->
+                                SaveableImageBox(
+                                    url = shot.expandedUrl,
+                                    fileName = "${current.app.packageName}_screenshot_${index + 1}",
+                                    onClick = { onExpandScreenshot(index) },
+                                    onSaveImage = saveImage,
+                                ) {
+                                    DisposableEffect(shot.url) {
+                                        onDispose { onScreenshotCardPositioned(shot.url, null) }
+                                    }
+                                    Screenshot(
+                                        screenshot = shot,
+                                        modifier = Modifier
+                                            .onGloballyPositioned {
+                                                onScreenshotCardPositioned(
+                                                    shot.url,
+                                                    Rect(it.positionInRoot(), it.size.toSize()),
+                                                )
+                                            }
+                                            .graphicsLayer { alpha = if (index == hiddenScreenshot) 0f else 1f }
+                                            .clip(RoundedCornerShape(16.dp)),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 4. Changelog card
+        if (current.changeLog.isNotBlank()) {
+            item(key = "changelog") {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    GlassSectionTitle(text = stringResource(Res.string.change_log))
+                    CollapsibleGlassTextCard(text = current.changeLog)
+                }
+            }
+        }
+
+        // 5. Introduction card
+        if (isPlaceholder || introduction.isNotBlank()) {
+            item(key = "introduction") {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    GlassSectionTitle(text = stringResource(Res.string.introduction))
+                    if (isPlaceholder && introduction.isBlank()) {
+                        GlassCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentPadding = PaddingValues(16.dp),
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                val lineColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(14.dp)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(lineColor),
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.92f)
+                                        .height(14.dp)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(lineColor),
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.65f)
+                                        .height(14.dp)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(lineColor),
+                                )
+                            }
+                        }
+                    } else {
+                        CollapsibleGlassTextCard(text = introduction)
+                    }
+                }
+            }
+        }
+
+        // 6. Developer / App Info card + Historical Versions entry
+        item(key = "appinfo") {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                GlassSectionTitle(text = appInfoTitle)
+                GlassCard(modifier = Modifier.fillMaxWidth()) {
+                    var hasPreviousRow = false
+
+                    if (current.app.packageName.isNotBlank()) {
+                        GlassPreferenceRow(
+                            title = packageNameLabel,
+                            summary = current.app.packageName,
+                            showChevron = false,
+                        )
+                        hasPreviousRow = true
+                    }
+                    if (current.app.versionName.isNotBlank()) {
+                        if (hasPreviousRow) GlassDivider()
+                        GlassPreferenceRow(
+                            title = versionLabel,
+                            value = current.app.versionName,
+                            showChevron = false,
+                        )
+                        hasPreviousRow = true
+                    }
+                    if (current.updateTime > 0L) {
+                        val date = localDateOf(current.updateTime)
+                        if (hasPreviousRow) GlassDivider()
+                        GlassPreferenceRow(
+                            title = updateTimeLabel,
+                            value = stringResource(
+                                Res.string.date_full,
+                                date.year,
+                                date.month.number,
+                                date.day,
+                            ),
+                            showChevron = false,
+                        )
+                        hasPreviousRow = true
+                    }
+                    if (current.registrationNum.isNotBlank()) {
+                        if (hasPreviousRow) GlassDivider()
+                        GlassPreferenceRow(
+                            title = registrationLabel,
+                            summary = current.registrationNum,
+                            showChevron = false,
+                        )
+                        hasPreviousRow = true
+                    }
+                    if (current.privacyUrl.isNotBlank()) {
+                        if (hasPreviousRow) GlassDivider()
+                        GlassPreferenceRow(
+                            title = privacyLabel,
+                            value = tapToOpenText,
+                            showChevron = true,
+                            onClick = { uriHandler.openUri(current.privacyUrl) },
+                        )
+                        hasPreviousRow = true
+                    }
+                    if (current.app.packageName.isNotBlank()) {
+                        if (hasPreviousRow) GlassDivider()
+                        GlassPreferenceRow(
+                            title = historicalVersionsLabel,
+                            summary = historicalVersionsSummary,
+                            showChevron = true,
+                            onClick = { onOpenHistory(current.app) },
+                        )
+                    }
+                }
+            }
+        }
+
+        // 7. Comments card
+        if (showComments && current.comments.isNotEmpty()) {
+            item(key = "comments") {
+                val displayedComments = current.comments.take(2)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    GlassSectionTitle(text = commentsTitle)
+                    GlassCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(16.dp),
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.Bottom,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Text(
+                                    text = formatRating(current.app.ratingScore),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    style = MaterialTheme.typography.displaySmall,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(
+                                    text = commentsLabel,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.padding(bottom = 6.dp),
+                                )
+                            }
+                            displayedComments.forEachIndexed { index, comment ->
+                                if (index > 0) GlassDivider()
+                                CommentContent(comment)
+                            }
+                            if (current.comments.size > 2) {
+                                TextButton(
+                                    onClick = { showCommentsSheet = true },
+                                    contentPadding = PaddingValues(0.dp),
+                                ) {
+                                    Text(
+                                        text = viewMoreText,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 8. Related / Same developer apps card
+        val sameDeveloper = current.sameDeveloperApps
+            .filter {
+                it.appId != current.app.appId &&
+                    !it.packageName.equals(current.app.packageName, ignoreCase = true)
+            }
+            .take(3)
+        if (showSameDeveloper && sameDeveloper.isNotEmpty()) {
+            item(key = "samedev") {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    GlassSectionTitle(text = sameDeveloperTitle)
+                    RelatedAppsCard(
+                        apps = sameDeveloper,
+                        onOpenDetail = onOpenDetail,
                     )
                 }
             }
-
-            item(key = "appinfo") {
-                DetailSection(
-                    title = appInfoTitle,
-                ) {
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = PageHorizontalPadding),
-                        cornerRadius = CardDefaults.CornerRadius,
-                        insideMargin = PaddingValues(16.dp),
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                            InfoLine(packageNameLabel, current.app.packageName)
-                            InfoLine(versionLabel, current.app.versionName)
-                            if (current.updateTime > 0L) {
-                                val date = localDateOf(current.updateTime)
-                                InfoLine(
-                                    updateTimeLabel,
-                                    stringResource(
-                                        Res.string.date_full,
-                                        date.year,
-                                        date.month.number,
-                                        date.day,
-                                    ),
-                                )
-                            }
-                            if (current.registrationNum.isNotBlank()) {
-                                InfoLine(registrationLabel, current.registrationNum)
-                            }
-                            if (current.privacyUrl.isNotBlank()) {
-                                InfoLine(
-                                    label = privacyLabel,
-                                    value = tapToOpenText,
-                                    valueColor = COUITheme.colorScheme.primary,
-                                    onValueClick = { uriHandler.openUri(current.privacyUrl) },
-                                )
-                            }
-                            if (current.app.packageName.isNotBlank()) {
-                                InfoLine(
-                                    label = historicalVersionsLabel,
-                                    value = historicalVersionsSummary,
-                                    valueColor = COUITheme.colorScheme.primary,
-                                    onValueClick = { onOpenHistory(current.app) },
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (showComments && current.comments.isNotEmpty()) {
-                item(key = "comments") {
-                    val displayedComments = current.comments.take(2)
-                    DetailSection(
-                        title = commentsTitle,
-                    ) {
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = PageHorizontalPadding),
-                            cornerRadius = CardDefaults.CornerRadius,
-                            insideMargin = PaddingValues(16.dp),
-                        ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                                Column {
-                                    Text(
-                                        text = formatRating(current.app.ratingScore),
-                                        color = COUITheme.colorScheme.labelPrimary,
-                                        style = COUITheme.textStyles.displayS.copy(lineHeight = 40.sp),
-                                    )
-                                    Text(
-                                        text = commentsLabel,
-                                        color = COUITheme.colorScheme.labelSecondaryVariant,
-                                        style = COUITheme.textStyles.bodyM.copy(lineHeight = 18.sp),
-                                    )
-                                }
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    displayedComments.forEach { comment ->
-                                        CommentContent(comment)
-                                    }
-                                }
-                                if (current.comments.size > 2) {
-                                    Text(
-                                        text = viewMoreText,
-                                        color = COUITheme.colorScheme.primary,
-                                        style = COUITheme.textStyles.bodyXL.copy(lineHeight = 22.sp),
-                                        modifier = Modifier.clickable { showCommentsSheet = true },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            val sameDeveloper = current.sameDeveloperApps
-                .filter {
-                    it.appId != current.app.appId &&
-                            !it.packageName.equals(current.app.packageName, ignoreCase = true)
-                }
-                .take(3)
-            if (showSameDeveloper && sameDeveloper.isNotEmpty()) {
-                item(key = "samedev") {
-                    DetailSection(
-                        title = sameDeveloperTitle,
-                    ) {
-                        Box(Modifier.padding(horizontal = PageHorizontalPadding)) {
-                            RelatedAppsCard(
-                                apps = sameDeveloper,
-                                onOpenApp = onOpenDetail,
-                                title = { app -> app.displayName.splitAppDisplayName(app.source).appName },
-                                summary = { app ->
-                                    (if (stripNameSubtitle) "" else app.displayName.splitAppDisplayName(app.source).description)
-                                        .ifBlank { app.publisherName }
-                                },
-                                colors = CardDefaults.defaultColors(),
-                            ) { app ->
-                                val reservation = app.isReservation()
-                                val rowDownloadState = remember(app.packageName) {
-                                    derivedStateOf { downloadStates.value[app.packageName] }
-                                }
-                                DetailActionButton(
-                                    packageName = app.packageName,
-                                    actionText = if (reservation) reserveText else installText,
-                                    actionKind = if (reservation) AppActionKind.RESERVE else AppActionKind.INSTALL,
-                                    downloadStateProvider = rowDownloadState,
-                                    onAction = { viewModel.install(app) },
-                                    onResumeDownload = { viewModel.install(app) },
-                                    onInstallDownloaded = viewModel::installDownloaded,
-                                    onCancel = viewModel::cancelDownload,
-                                    minHeight = 34.dp,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
         }
-        CouiVerticalScrollBar(
-            listState = listState,
-            trackPadding = PaddingValues(
-                top = (contentPadding.calculateTopPadding() - PageVerticalPadding).coerceAtLeast(0.dp),
-                bottom = (contentPadding.calculateBottomPadding() - PageVerticalPadding).coerceAtLeast(0.dp),
-            ),
-        )
     }
 
-    val sheetBlur = panelBlur(MaterialBlurDefaults::bottomSheet)
-    OverlayBottomSheet(
-        show = showCommentsSheet,
-        title = commentsTitle,
-        backgroundModifier = sheetBlur?.backgroundModifier ?: Modifier,
-        backgroundColor = sheetBlur?.backgroundColor ?: BottomSheetDefaults.backgroundColor(),
-        materialStroke = sheetBlur != null,
-        onDismissRequest = { showCommentsSheet = false },
-        enableNestedScroll = true,
-    ) {
-        val commentsListState = rememberLazyListState()
-        Box(modifier = Modifier.fillMaxWidth()) {
-            LazyColumn(
-                state = commentsListState,
-                modifier = Modifier.fillMaxWidth(),
-                flingBehavior = rememberCOUIFlingBehavior(),
-                contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+    if (showCommentsSheet) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showCommentsSheet = false },
+            sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
             ) {
-                item(key = "comments-summary") {
-                    Column {
-                        Text(
-                            text = formatRating(current.app.ratingScore),
-                            color = COUITheme.colorScheme.labelPrimary,
-                            style = COUITheme.textStyles.displayS.copy(lineHeight = 40.sp),
-                        )
-                        Text(
-                            text = commentsLabel,
-                            color = COUITheme.colorScheme.labelSecondaryVariant,
-                            style = COUITheme.textStyles.bodyM.copy(lineHeight = 18.sp),
-                        )
+                Text(
+                    text = commentsTitle,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(bottom = 12.dp),
+                )
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(bottom = 28.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    item(key = "comments-summary") {
+                        Row(
+                            verticalAlignment = Alignment.Bottom,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Text(
+                                text = formatRating(current.app.ratingScore),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                style = MaterialTheme.typography.displaySmall,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                text = commentsLabel,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(bottom = 6.dp),
+                            )
+                        }
+                    }
+                    itemsIndexed(
+                        items = current.comments,
+                        key = { index, comment -> "${index}_${comment.userName}" },
+                    ) { index, comment ->
+                        if (index > 0) {
+                            GlassDivider(modifier = Modifier.padding(bottom = 12.dp))
+                        }
+                        CommentContent(comment)
                     }
                 }
-                itemsIndexed(
-                    items = current.comments,
-                    key = { index, comment -> "${index}_${comment.userName}" },
-                ) { _, comment ->
-                    CommentContent(comment)
-                }
             }
-            CouiVerticalScrollBar(listState = commentsListState)
         }
     }
 
-    var promotionHandleColor by remember(sheetPromotion?.expandedImageUrl) { mutableStateOf(Color.White) }
-    OverlayBottomSheet(
-        show = showPromotionSheet && sheetPromotion != null,
-        dragHandleColor = promotionHandleColor,
-        sheetMaxWidth = PROMOTION_SHEET_MAX_WIDTH,
-        insideMargin = DpSize(0.dp, 0.dp),
-        onDismissRequest = { showPromotionSheet = false },
-        allowDismiss = true,
-        enableNestedScroll = true,
-    ) {
+    if (showPromotionSheet && sheetPromotion != null) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         val openLinkFailedText = stringResource(Res.string.open_link_failed)
-        sheetPromotion?.let { promotion ->
+        ModalBottomSheet(
+            onDismissRequest = { showPromotionSheet = false },
+            sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        ) {
             PromotionDetails(
-                promotion = promotion,
-                onOpenOffer = promotion.jumpUrl.takeIf(String::isNotBlank)?.let { jumpUrl ->
+                promotion = sheetPromotion,
+                onOpenOffer = sheetPromotion.jumpUrl.takeIf(String::isNotBlank)?.let { jumpUrl ->
                     {
                         runCatching { uriHandler.openUri(jumpUrl) }
                             .onFailure { uiPlatform.showToast(openLinkFailedText) }
                     }
                 },
-                onHandleColor = { promotionHandleColor = it },
             )
         }
     }
 }
 
 @Composable
-private fun AppDetailStatsRow(
+private fun AppDetailHeroCard(
+    current: AppDetail,
+    actionText: String,
+    actionKind: AppActionKind,
+    downloadState: DownloadState?,
     rating: String,
-    reviews: String,
+    commentsLabel: String,
     downloads: String?,
     downloadsLabel: String,
     appSize: String,
     appSizeLabel: String,
-    /** 空串表示没有分级信息，整格连同分隔线一起省掉。 */
-    ageClassification: String,
+    versionLabel: String,
     ageLabel: String,
-    /** 无评论正文时传 null，否则点开只是空面板。 */
     onReviewsClick: (() -> Unit)?,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = PageHorizontalPadding),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        DetailStat(
-            value = rating,
-            label = reviews,
-            showStar = true,
-            modifier = Modifier
-                .weight(1f)
-                .then(
-                    if (onReviewsClick != null) {
-                        Modifier.clickable(
-                            interactionSource = null,
-                            indication = null,
-                            onClick = onReviewsClick,
-                        )
-                    } else {
-                        Modifier
-                    }
-                ),
-        )
-        if (downloads != null) {
-            DetailStatDivider()
-            DetailStat(
-                value = downloads,
-                label = downloadsLabel,
-                modifier = Modifier.weight(1f),
-            )
-        }
-        DetailStatDivider()
-        DetailStat(
-            value = appSize,
-            label = appSizeLabel,
-            modifier = Modifier.weight(1f),
-        )
-        if (ageClassification.isNotBlank()) {
-            DetailStatDivider()
-            DetailStat(
-                value = ageClassification,
-                label = ageLabel,
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
-}
-
-@Composable
-private fun DetailStat(
-    value: String,
-    label: String,
-    modifier: Modifier = Modifier,
-    showStar: Boolean = false,
-) {
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
-        ) {
-            Text(
-                text = value,
-                color = COUITheme.colorScheme.labelPrimary,
-                style = COUITheme.textStyles.bodyXL.copy(lineHeight = 20.sp),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (showStar) {
-                Icon(
-                    painter = painterResource(Res.drawable.ic_star_fill),
-                    contentDescription = null,
-                    tint = COUITheme.colorScheme.labelPrimary,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-        }
-        Text(
-            text = label,
-            color = COUITheme.colorScheme.labelSecondaryVariant,
-            style = COUITheme.textStyles.bodyM.copy(fontSize = 12.sp, lineHeight = 16.sp),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-@Composable
-private fun DetailStatDivider() {
-    Box(
-        modifier = Modifier
-            .width(1.dp)
-            .height(28.dp)
-            .background(COUITheme.colorScheme.labelPrimary.copy(alpha = 0.12f)),
-    )
-}
-
-@Composable
-private fun PreviewAndIntroductionSection(
-    current: AppDetail,
-    isPlaceholder: Boolean,
-    showPromotions: Boolean,
-    promotionsTitle: String,
-    screenshotsTitle: String,
-    hiddenScreenshot: Int,
-    onExpandScreenshot: (Int) -> Unit,
-    onScreenshotCardPositioned: (String, Rect?) -> Unit,
-    onPlayVideo: (AppVideo) -> Unit,
-    playingVideoUrl: String?,
-    onVideoCardPositioned: (String, Rect?) -> Unit,
-    introduction: String,
-    onOpenPromotion: (Int) -> Unit,
+    onAction: () -> Unit,
+    onResumeDownload: () -> Unit,
+    onInstallDownloaded: (String) -> Unit,
+    onCancel: () -> Unit,
     onSaveImage: (String, String) -> Unit,
 ) {
-    Column(
+    GlassCard(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+        cornerRadius = 24.dp,
+        contentPadding = PaddingValues(18.dp),
     ) {
-        if (showPromotions) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SmallTitle(
-                    text = promotionsTitle,
-                    insideMargin = PaddingValues(horizontal = 32.dp, vertical = 0.dp),
-                )
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(horizontal = PageHorizontalPadding),
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SaveableImageBox(
+                    url = current.app.icon,
+                    fileName = "${current.app.packageName}_icon",
+                    onSaveImage = onSaveImage,
                 ) {
-                    itemsIndexed(
-                        current.promotions,
-                        key = { _, promotion -> promotion.previewImageUrl },
-                    ) { index, promotion ->
-                        PromotionPreview(
-                            promotion = promotion,
-                            fileName = "${current.app.packageName}_promotion_${index + 1}",
-                            onClick = { onOpenPromotion(index) },
-                            onSaveImage = onSaveImage,
-                        )
-                    }
+                    AppIcon(
+                        url = current.app.icon,
+                        size = 76.dp,
+                    )
                 }
-            }
-        }
-
-        if (isPlaceholder || current.videos.isNotEmpty() || current.screenshots.isNotEmpty()) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SmallTitle(
-                    text = screenshotsTitle,
-                    insideMargin = PaddingValues(horizontal = 32.dp, vertical = 0.dp),
-                )
-                LazyRow(
-                    modifier = Modifier.height(PREVIEW_ITEM_HEIGHT),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(horizontal = PageHorizontalPadding),
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    if (isPlaceholder && current.videos.isEmpty() && current.screenshots.isEmpty()) {
-                        items(3, key = { "skeleton_$it" }) {
-                            Box(
-                                modifier = Modifier
-                                    .width(PORTRAIT_PREVIEW_WIDTH)
-                                    .height(PREVIEW_ITEM_HEIGHT)
-                                    .squircleSurface(
-                                        color = COUITheme.colorScheme.cardBackground,
-                                        cornerRadius = 16.dp,
-                                    ),
-                            )
-                        }
-                    } else {
-                        itemsIndexed(
-                            current.videos,
-                            key = { _, video -> video.url },
-                        ) { _, video ->
-                            VideoPreviewCard(
-                                video = video,
-                                hidden = video.url == playingVideoUrl,
-                                onClick = { onPlayVideo(video) },
-                                onPositioned = { bounds -> onVideoCardPositioned(video.url, bounds) },
-                            )
-                        }
-                        itemsIndexed(
-                            current.screenshots,
-                            key = { _, shot -> shot.url },
-                        ) { index, shot ->
-                            SaveableImageBox(
-                                url = shot.expandedUrl,
-                                fileName = "${current.app.packageName}_screenshot_${index + 1}",
-                                onClick = { onExpandScreenshot(index) },
-                                onSaveImage = onSaveImage,
-                            ) {
-                                // 滚出视口即移除记录，收回动画据此判断目标是否在场
-                                DisposableEffect(shot.url) {
-                                    onDispose { onScreenshotCardPositioned(shot.url, null) }
-                                }
-                                Screenshot(
-                                    screenshot = shot,
-                                    modifier = Modifier
-                                        // positionInRoot 不受父容器裁剪影响；boundsInRoot 会把半可见卡片裁成半张
-                                        .onGloballyPositioned {
-                                            onScreenshotCardPositioned(shot.url, Rect(it.positionInRoot(), it.size.toSize()))
-                                        }
-                                        .graphicsLayer { alpha = if (index == hiddenScreenshot) 0f else 1f }
-                                        .squircleClip(16.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        if (isPlaceholder || introduction.isNotBlank()) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SmallTitle(
-                    text = stringResource(Res.string.introduction),
-                    insideMargin = PaddingValues(horizontal = 32.dp, vertical = 0.dp),
-                )
-                if (isPlaceholder && introduction.isBlank()) {
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = PageHorizontalPadding),
-                        cornerRadius = CardDefaults.CornerRadius,
-                        insideMargin = PaddingValues(16.dp),
+                    Text(
+                        text = appDisplayName(current.app.displayName, current.app.source),
+                        modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                    )
+                    Text(
+                        text = current.app.publisherName.ifBlank { current.app.packageName },
+                        modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            val lineColor = COUITheme.colorScheme.labelPrimary.copy(alpha = 0.08f)
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(14.dp)
-                                    .squircleBackground(color = lineColor, cornerRadius = 6.dp),
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(0.92f)
-                                    .height(14.dp)
-                                    .squircleBackground(color = lineColor, cornerRadius = 6.dp),
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(0.65f)
-                                    .height(14.dp)
-                                    .squircleBackground(color = lineColor, cornerRadius = 6.dp),
+                        SmallTagBadge(text = appSourceLabel(current.app.source))
+                        if (current.ageClassification.isNotBlank()) {
+                            SmallTagBadge(
+                                text = "${current.ageClassification} · $ageLabel",
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.8f),
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                             )
                         }
                     }
-                } else {
-                    CollapsibleTextCard(
-                        text = introduction,
+                }
+            }
+
+            // Rating / size / version / downloads pills
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                HeroStatPill(
+                    value = rating,
+                    label = commentsLabel,
+                    showStar = true,
+                    onClick = onReviewsClick,
+                )
+                HeroStatPill(
+                    value = appSize,
+                    label = appSizeLabel,
+                )
+                if (current.app.versionName.isNotBlank()) {
+                    HeroStatPill(
+                        value = current.app.versionName,
+                        label = versionLabel,
+                    )
+                }
+                if (downloads != null) {
+                    HeroStatPill(
+                        value = downloads,
+                        label = downloadsLabel,
                     )
                 }
             }
-        }
 
-        if (current.changeLog.isNotBlank()) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SmallTitle(
-                    text = stringResource(Res.string.change_log),
-                    insideMargin = PaddingValues(horizontal = 32.dp, vertical = 0.dp),
+            // Full-width AppActionButton
+            AppActionButton(
+                text = actionText,
+                actionKind = actionKind,
+                downloadState = downloadState,
+                onAction = onAction,
+                onResumeDownload = onResumeDownload,
+                onInstallDownloaded = onInstallDownloaded,
+                onCancel = onCancel,
+                enabled = (actionKind == AppActionKind.OPEN || !current.app.isDownloadBlocked()) &&
+                    actionKind != AppActionKind.RESERVE,
+                fullWidth = true,
+            )
+        }
+    }
+}
+
+@Composable
+private fun HeroStatPill(
+    value: String,
+    label: String,
+    showStar: Boolean = false,
+    onClick: (() -> Unit)? = null,
+) {
+    Surface(
+        modifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Text(
+                    text = value,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                CollapsibleTextCard(
-                    text = current.changeLog,
+                if (showStar) {
+                    Icon(
+                        painter = painterResource(Res.drawable.ic_star_fill),
+                        contentDescription = null,
+                        tint = Color(0xFFFFB800),
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
+            }
+            Text(
+                text = label,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DetailMoreMenu(
+    canOpenOtherAppStore: Boolean,
+    canRedownload: Boolean,
+    canCancelDownload: Boolean,
+    onShare: () -> Unit,
+    onOpenOtherAppStore: () -> Unit,
+    onRedownload: () -> Unit,
+    onClearDownload: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var showMenu by remember { mutableStateOf(false) }
+    Box(modifier) {
+        IconButton(onClick = { showMenu = true }) {
+            Icon(
+                imageVector = Icons.Rounded.MoreVert,
+                contentDescription = stringResource(Res.string.more_options),
+                tint = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        DropdownMenu(
+            expanded = showMenu,
+            onDismissRequest = { showMenu = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(16.dp),
+        ) {
+            DropdownMenuItem(
+                text = { Text(stringResource(Res.string.share)) },
+                onClick = {
+                    showMenu = false
+                    onShare()
+                },
+            )
+            if (canOpenOtherAppStore) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(Res.string.open_in_other_app_store)) },
+                    onClick = {
+                        showMenu = false
+                        onOpenOtherAppStore()
+                    },
+                )
+            }
+            if (canRedownload) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(Res.string.reinstall)) },
+                    onClick = {
+                        showMenu = false
+                        onRedownload()
+                    },
+                )
+            }
+            if (canCancelDownload) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(Res.string.cancel_download)) },
+                    onClick = {
+                        showMenu = false
+                        onClearDownload()
+                    },
                 )
             }
         }
@@ -1125,10 +1121,8 @@ private fun VideoPreviewCard(
                 onPositioned(Rect(it.positionInRoot(), it.size.toSize()))
             }
             .graphicsLayer { alpha = if (hidden) 0f else 1f }
-            .squircleSurface(
-                color = COUITheme.colorScheme.cardBackground,
-                cornerRadius = 16.dp,
-            )
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -1141,18 +1135,16 @@ private fun VideoPreviewCard(
         )
         Box(
             modifier = Modifier
-                .size(44.dp)
-                .squircleBackground(
-                    color = Color.Black.copy(alpha = 0.35f),
-                    cornerRadius = 22.dp,
-                ),
+                .size(48.dp)
+                .clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.45f)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                modifier = Modifier.padding(start = 2.dp),
-                imageVector = COUIIcons.Play,
+                imageVector = Icons.Rounded.PlayArrow,
                 contentDescription = stringResource(Res.string.video_play),
                 tint = Color.White,
+                modifier = Modifier.size(28.dp),
             )
         }
     }
@@ -1165,8 +1157,9 @@ private fun PromotionPreview(
     onClick: () -> Unit,
     onSaveImage: (String, String) -> Unit,
 ) {
-    Column(
+    GlassCard(
         modifier = Modifier.width(PROMOTION_PREVIEW_WIDTH),
+        cornerRadius = 18.dp,
     ) {
         SaveableImageBox(
             url = promotion.previewImageUrl,
@@ -1174,36 +1167,43 @@ private fun PromotionPreview(
             onClick = onClick,
             onSaveImage = onSaveImage,
         ) {
-            AppAsyncImage(
-                url = promotion.previewImageUrl,
-                contentDescription = promotion.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .padding(bottom = 4.dp)
-                    .width(PROMOTION_PREVIEW_WIDTH)
-                    .height(PROMOTION_PREVIEW_WIDTH / LANDSCAPE_SCREENSHOT_RATIO)
-                    .squircleClip(16.dp),
-            )
-        }
-        if (promotion.title.isNotBlank()) {
-            Text(
-                text = promotion.title,
-                modifier = Modifier.padding(horizontal = 4.dp),
-                color = COUITheme.colorScheme.labelPrimary,
-                style = COUITheme.textStyles.bodyXL,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        if (promotion.category.isNotBlank()) {
-            Text(
-                text = promotion.category,
-                modifier = Modifier.padding(horizontal = 4.dp),
-                color = COUITheme.colorScheme.primary,
-                style = COUITheme.textStyles.bodyM,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Column(modifier = Modifier.fillMaxWidth()) {
+                AppAsyncImage(
+                    url = promotion.previewImageUrl,
+                    contentDescription = promotion.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(PROMOTION_PREVIEW_WIDTH / LANDSCAPE_SCREENSHOT_RATIO)
+                        .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)),
+                )
+                if (promotion.title.isNotBlank() || promotion.category.isNotBlank()) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        if (promotion.title.isNotBlank()) {
+                            Text(
+                                text = promotion.title,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (promotion.category.isNotBlank()) {
+                            Text(
+                                text = promotion.category,
+                                color = MaterialTheme.colorScheme.primary,
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -1212,446 +1212,114 @@ private fun PromotionPreview(
 private fun PromotionDetails(
     promotion: AppPromotion,
     onOpenOffer: (() -> Unit)?,
-    onHandleColor: (Color) -> Unit,
 ) {
     var imageRatio by remember(promotion.expandedImageUrl) {
-        mutableFloatStateOf(
-            PROMOTION_EXPANDED_RATIO
-        )
+        mutableFloatStateOf(PROMOTION_EXPANDED_RATIO)
     }
-    val sheetScrollState = rememberScrollState()
-    val platformContext = LocalPlatformContext.current
-    val background = rememberAsyncImagePainter(
-        model = remember(promotion.expandedImageUrl, platformContext) {
-            ImageRequest.Builder(platformContext)
-                .data(promotion.expandedImageUrl)
-                .allowColorSampling()
-                .build()
-        },
-        contentScale = ContentScale.Crop,
-    )
-    LaunchedEffect(background) {
-        background.state.collect { state ->
-            if (state is AsyncImagePainter.State.Success) {
-                val image = state.result.image
-                if (image.width > 0 && image.height > 0) {
-                    imageRatio = image.width.toFloat() / image.height
-                }
-                // 亮度采样要做整图位图拷贝
-                val luminance = withContext(Dispatchers.Default) { topRegionLuminance(image) }
-                if (luminance != null) {
-                    onHandleColor(if (luminance > 0.5f) Color.Black else Color.White)
-                }
-            }
-        }
-    }
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            // 背景画在内容内以随 sheet 位移；zIndex 压到把手之下，drawBehind 向上延伸盖住把手区
-            .zIndex(-1f)
-            .drawBehind { drawPromotionBackground(background) }
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp)
+            .padding(bottom = 28.dp)
             .animateContentSize(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .verticalScroll(sheetScrollState),
-        ) {
-            // 按背景图比例撑起 sheet 高度
-            Spacer(
-                Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(imageRatio),
-            )
-            Column(
+        if (promotion.expandedImageUrl.isNotBlank()) {
+            Box(
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .background(
-                        Brush.verticalGradient(
-                            0f to Color.Transparent,
-                            0.4f to Color.Black.copy(alpha = 0.55f),
-                            1f to Color.Black.copy(alpha = 0.8f),
-                        ),
-                    )
-                    .padding(horizontal = 24.dp)
-                    .padding(top = 56.dp, bottom = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                    .aspectRatio(imageRatio.coerceIn(0.6f, 2.2f))
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
             ) {
-                // 叠图文字固定白色系，不随主题（特例）
-                if (promotion.title.isNotBlank()) {
-                    Text(
-                        text = promotion.title,
-                        color = Color.White,
-                        style = COUITheme.textStyles.headlineM,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-                val labels =
-                    listOf(promotion.category, promotion.activityTag).filter(String::isNotBlank)
-                if (labels.isNotEmpty()) {
-                    Text(
-                        text = labels.joinToString(" | "),
-                        color = Color.White.copy(alpha = 0.8f),
-                        style = COUITheme.textStyles.bodyM,
-                    )
-                }
-                if (promotion.description.isNotBlank()) {
-                    SelectionContainer(
-                        modifier = Modifier
-                            .heightIn(max = 160.dp)
-                            .verticalScroll(rememberScrollState()),
-                    ) {
-                        Text(
-                            text = promotion.description,
-                            color = Color.White.copy(alpha = 0.9f),
-                            style = COUITheme.textStyles.bodyL.copy(lineHeight = 22.sp),
-                        )
-                    }
-                }
-                if (onOpenOffer != null) {
-                    AppButton(
-                        text = stringResource(Res.string.view_offer),
-                        onClick = onOpenOffer,
-                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 12.dp),
-                        colors = ButtonDefaults.buttonColorsPrimary(),
-                    )
-                }
+                AppAsyncImage(
+                    url = promotion.expandedImageUrl,
+                    contentDescription = promotion.title,
+                    contentScale = ContentScale.Crop,
+                    onLoaded = { image ->
+                        if (image.width > 0 && image.height > 0) {
+                            imageRatio = image.width.toFloat() / image.height
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
             }
         }
-    }
-}
-
-// 等比铺满内容区与上方把手区（Crop）；painter 未加载时无固有尺寸（NaN 比较为 false），走 else 分支不可见
-private fun DrawScope.drawPromotionBackground(painter: Painter) {
-    val chromePx = PROMOTION_SHEET_CHROME_HEIGHT.toPx()
-    val target = Size(size.width, size.height + chromePx)
-    val intrinsic = painter.intrinsicSize
-    translate(top = -chromePx) {
-        if (intrinsic.width > 0f && intrinsic.height > 0f) {
-            val scale = maxOf(target.width / intrinsic.width, target.height / intrinsic.height)
-            val drawSize = Size(intrinsic.width * scale, intrinsic.height * scale)
-            translate(
-                left = (target.width - drawSize.width) / 2f,
-                top = (target.height - drawSize.height) / 2f,
-            ) {
-                with(painter) { draw(drawSize) }
-            }
-        } else {
-            with(painter) { draw(target) }
+        if (promotion.title.isNotBlank()) {
+            Text(
+                text = promotion.title,
+                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+        val labels = listOf(promotion.category, promotion.activityTag).filter(String::isNotBlank)
+        if (labels.isNotEmpty()) {
+            Text(
+                text = labels.joinToString(" | "),
+                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+        if (promotion.description.isNotBlank()) {
+            Text(
+                text = promotion.description,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
+            )
+        }
+        if (onOpenOffer != null) {
+            AppButton(
+                text = stringResource(Res.string.view_offer),
+                onClick = onOpenOffer,
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                ),
+            )
         }
     }
 }
 
 @Composable
-private fun CollapsibleTextCard(
+private fun CollapsibleGlassTextCard(
     text: String,
 ) {
     var expanded by remember(text) { mutableStateOf(false) }
     var hasVisualOverflow by remember(text) { mutableStateOf(false) }
     val showMore = !expanded && hasVisualOverflow
-    val descriptionStyle = COUITheme.textStyles.bodyL.copy(lineHeight = 22.sp)
-    Box(
+    GlassCard(
         modifier = Modifier
-            .padding(horizontal = PageHorizontalPadding)
-            .fillMaxWidth(),
+            .fillMaxWidth()
+            .animateContentSize(),
+        contentPadding = PaddingValues(16.dp),
     ) {
-        Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
-            val surface = COUITheme.colorScheme.cardBackground.compositeOver(
-                COUITheme.colorScheme.backgroundWithCard,
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                text = text,
+                modifier = Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
+                maxLines = if (expanded) Int.MAX_VALUE else 4,
+                overflow = TextOverflow.Ellipsis,
+                onTextLayout = { result ->
+                    if (!expanded) hasVisualOverflow = result.hasVisualOverflow
+                },
             )
-            Box(Modifier.fillMaxWidth()) {
+            if (showMore) {
                 Text(
-                    text = text,
-                    modifier = Modifier.fillMaxWidth(),
-                    color = COUITheme.colorScheme.labelPrimary,
-                    style = descriptionStyle,
-                    maxLines = if (expanded) Int.MAX_VALUE else 3,
-                    overflow = TextOverflow.Clip,
-                    onTextLayout = { result ->
-                        if (!expanded) hasVisualOverflow = result.hasVisualOverflow
-                    },
-                )
-                if (showMore) {
-                    Row(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .height(IntrinsicSize.Min)
-                            .clickable { expanded = true },
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            Modifier
-                                .width(58.dp)
-                                .fillMaxHeight()
-                                .background(
-                                    Brush.horizontalGradient(
-                                        0f to Color.Transparent,
-                                        1f to surface,
-                                    ),
-                                ),
-                        )
-                        Text(
-                            text = stringResource(Res.string.view_more),
-                            modifier = Modifier.background(surface),
-                            color = COUITheme.colorScheme.primary,
-                            style = descriptionStyle,
-                            maxLines = 1,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun DetailSection(
-    title: String,
-    content: @Composable () -> Unit,
-) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        // Zero vertical inside margin: the list's 20.dp item spacing and this column's 8.dp gap
-        // own the vertical rhythm, matching the app-wide SectionTitle look.
-        SmallTitle(
-            text = title,
-            insideMargin = PaddingValues(horizontal = 32.dp, vertical = 0.dp),
-        )
-        content()
-    }
-}
-
-@Composable
-private fun AppDetailHeading(
-    detail: AppDetail,
-    actionText: String,
-    actionKind: AppActionKind,
-    downloadStateProvider: State<DownloadState?>,
-    canOpenOtherAppStore: Boolean,
-    canRedownload: Boolean,
-    canCancelDownload: Boolean,
-    onShare: () -> Unit,
-    onOpenOtherAppStore: () -> Unit,
-    onAction: () -> Unit,
-    onResumeDownload: () -> Unit,
-    onInstallDownloaded: (String) -> Unit,
-    onCancel: (String) -> Unit,
-    onRedownload: () -> Unit,
-    onClearDownload: () -> Unit,
-    onSaveImage: (String, String) -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .padding(top = 12.dp)
-            .padding(horizontal = PageHorizontalPadding)
-            .height(IntrinsicSize.Min),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        SaveableImageBox(
-            url = detail.app.icon,
-            fileName = "${detail.app.packageName}_icon",
-            onSaveImage = onSaveImage,
-        ) {
-            AppIcon(
-                url = detail.app.icon,
-                contentDescription = appDisplayName(detail.app.displayName, detail.app.source),
-                size = 96.dp,
-            )
-        }
-        Column(
-            modifier = Modifier
-                .weight(1f, fill = false)
-                .fillMaxHeight(),
-            verticalArrangement = Arrangement.SpaceBetween,
-            horizontalAlignment = Alignment.Start,
-        ) {
-            Column {
-                Text(
-                    text = appDisplayName(detail.app.displayName, detail.app.source),
-                    modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE),
-                    color = COUITheme.colorScheme.labelPrimary,
-                    style = COUITheme.textStyles.displayXS.copy(lineHeight = 30.sp),
-                    maxLines = 1,
-                )
-                Text(
-                    text = detail.app.publisherName.ifBlank { detail.app.packageName },
-                    modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE),
-                    color = COUITheme.colorScheme.labelTertiary,
-                    style = COUITheme.textStyles.bodyM.copy(lineHeight = 18.sp),
-                    maxLines = 1,
-                )
-            }
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                DetailActionButton(
-                    packageName = detail.app.packageName,
-                    actionText = actionText,
-                    actionKind = actionKind,
-                    downloadStateProvider = downloadStateProvider,
-                    enabled = actionKind == AppActionKind.OPEN || !detail.app.isDownloadBlocked(),
-                    onAction = onAction,
-                    onResumeDownload = onResumeDownload,
-                    onInstallDownloaded = onInstallDownloaded,
-                    onCancel = onCancel,
-                    minHeight = 32.dp,
-                )
-                DetailMoreMenu(
-                    canOpenOtherAppStore = canOpenOtherAppStore,
-                    canRedownload = canRedownload,
-                    canCancelDownload = canCancelDownload,
-                    onShare = onShare,
-                    onOpenOtherAppStore = onOpenOtherAppStore,
-                    onRedownload = onRedownload,
-                    onClearDownload = onClearDownload,
+                    text = stringResource(Res.string.view_more),
+                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .align(Alignment.End)
+                        .clickable { expanded = true },
                 )
             }
         }
-    }
-}
-
-/** 顶栏与展开头部共用的 ⋮ 菜单按钮，弹窗锚定在按钮处。 */
-@Composable
-private fun DetailMoreMenu(
-    canOpenOtherAppStore: Boolean,
-    canRedownload: Boolean,
-    canCancelDownload: Boolean,
-    onShare: () -> Unit,
-    onOpenOtherAppStore: () -> Unit,
-    onRedownload: () -> Unit,
-    onClearDownload: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    var showMenu by remember { mutableStateOf(false) }
-    Box(modifier) {
-        IconButton(
-            onClick = { showMenu = true },
-            holdDownState = showMenu,
-            backgroundColor = COUITheme.colorScheme.secondaryVariant,
-            cornerRadius = ButtonDefaults.CornerRadius,
-            minHeight = 32.dp,
-            minWidth = 32.dp,
-        ) {
-            Icon(
-                imageVector = COUIIcons.More,
-                contentDescription = stringResource(Res.string.more_options),
-                tint = COUITheme.colorScheme.labelPrimary,
-                modifier = Modifier.size(20.dp),
-            )
-        }
-        OverlayListPopup(
-            show = showMenu,
-            alignment = PopupPositionProvider.Align.End,
-            onDismissRequest = { showMenu = false },
-        ) {
-            ListPopupColumn {
-                val optionSize =
-                    1 +
-                            (if (canOpenOtherAppStore) 1 else 0) +
-                            (if (canRedownload) 1 else 0) +
-                            (if (canCancelDownload) 1 else 0)
-                var optionIndex = 0
-                DropdownImpl(
-                    text = stringResource(Res.string.share),
-                    optionSize = optionSize,
-                    isSelected = false,
-                    index = optionIndex++,
-                    onSelectedIndexChange = {
-                        showMenu = false
-                        onShare()
-                    },
-                )
-                if (canOpenOtherAppStore) {
-                    DropdownImpl(
-                        text = stringResource(Res.string.open_in_other_app_store),
-                        optionSize = optionSize,
-                        isSelected = false,
-                        index = optionIndex++,
-                        onSelectedIndexChange = {
-                            showMenu = false
-                            onOpenOtherAppStore()
-                        },
-                    )
-                }
-                if (canRedownload) {
-                    DropdownImpl(
-                        text = stringResource(Res.string.reinstall),
-                        optionSize = optionSize,
-                        isSelected = false,
-                        index = optionIndex++,
-                        onSelectedIndexChange = {
-                            showMenu = false
-                            onRedownload()
-                        },
-                    )
-                }
-                if (canCancelDownload) {
-                    DropdownImpl(
-                        text = stringResource(Res.string.cancel_download),
-                        optionSize = optionSize,
-                        isSelected = false,
-                        index = optionIndex,
-                        onSelectedIndexChange = {
-                            showMenu = false
-                            onClearDownload()
-                        },
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun DetailActionButton(
-    packageName: String,
-    actionText: String,
-    actionKind: AppActionKind,
-    downloadStateProvider: State<DownloadState?>,
-    enabled: Boolean = true,
-    onAction: () -> Unit,
-    onResumeDownload: () -> Unit,
-    onInstallDownloaded: (String) -> Unit,
-    onCancel: (String) -> Unit,
-    minHeight: Dp,
-    modifier: Modifier = Modifier,
-) {
-    val downloadState = downloadStateProvider.value
-    if (downloadState == null) {
-        AppButton(
-            text = actionText,
-            onClick = onAction,
-            enabled = enabled && actionKind != AppActionKind.RESERVE,
-            colors = if (actionKind == AppActionKind.OPEN || actionKind == AppActionKind.RESERVE) {
-                ButtonDefaults.buttonColors()
-            } else {
-                ButtonDefaults.buttonColorsPrimary()
-            },
-            minHeight = minHeight,
-            insideMargin = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-            modifier = modifier,
-        )
-    } else {
-        AppActionButton(
-            packageName = packageName,
-            actionText = actionText,
-            actionKind = actionKind,
-            downloadState = downloadState,
-            enabled = enabled && actionKind != AppActionKind.RESERVE,
-            onAction = onAction,
-            onResumeDownload = onResumeDownload,
-            onInstallDownloaded = onInstallDownloaded,
-            onCancel = onCancel,
-            minHeight = minHeight,
-            insideMargin = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-            modifier = modifier,
-        )
     }
 }
 
@@ -1689,23 +1357,19 @@ private fun SaveableImageBox(
         ),
     ) {
         content()
-        OverlayListPopup(
-            show = showMenu,
-            alignment = PopupPositionProvider.Align.End,
+        DropdownMenu(
+            expanded = showMenu,
             onDismissRequest = { showMenu = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(16.dp),
         ) {
-            ListPopupColumn {
-                DropdownImpl(
-                    text = stringResource(Res.string.save_image),
-                    optionSize = 1,
-                    isSelected = false,
-                    index = 0,
-                    onSelectedIndexChange = {
-                        showMenu = false
-                        onSaveImage(url, fileName)
-                    },
-                )
-            }
+            DropdownMenuItem(
+                text = { Text(stringResource(Res.string.save_image)) },
+                onClick = {
+                    showMenu = false
+                    onSaveImage(url, fileName)
+                },
+            )
         }
     }
 }
@@ -1724,7 +1388,7 @@ private fun Screenshot(
             .height(PREVIEW_ITEM_HEIGHT)
             .aspectRatio(screenshotAspectRatio(screenshot.orientation))
             .then(modifier)
-            .background(COUITheme.colorScheme.cardBackground),
+            .background(MaterialTheme.colorScheme.surfaceVariant),
     )
 }
 
@@ -1732,9 +1396,11 @@ private fun Screenshot(
 @Composable
 private fun ScreenshotViewer(
     screenshots: List<AppScreenshot>,
+    packageName: String,
     cardBounds: Map<String, Rect>,
     initialPage: Int,
     onPageChange: (Int) -> Unit,
+    onSaveImage: (String, String) -> Unit,
     onClosed: () -> Unit,
 ) {
     val platformContext = LocalPlatformContext.current
@@ -1770,7 +1436,6 @@ private fun ScreenshotViewer(
         }
     }
 
-    // 0 = 卡片位置，1 = 全屏
     val progress = remember { Animatable(0f) }
     var browsing by remember { mutableStateOf(false) }
     var closing by remember { mutableStateOf(false) }
@@ -1798,7 +1463,6 @@ private fun ScreenshotViewer(
         onBackCompleted = dismiss,
     )
 
-    // 卡片位置以根坐标系上报，需换算到查看层自身坐标系（宽屏侧栏等场景下两者原点不同）
     var viewerOrigin by remember { mutableStateOf(Offset.Zero) }
     BoxWithConstraints(
         modifier = Modifier
@@ -1834,6 +1498,49 @@ private fun ScreenshotViewer(
             }
         }
 
+        if (browsing) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .statusBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                val activeShot = screenshots.getOrNull(pagerState.currentPage)
+                if (activeShot != null) {
+                    IconButton(
+                        onClick = {
+                            onSaveImage(
+                                activeShot.expandedUrl,
+                                "${packageName}_screenshot_${pagerState.currentPage + 1}",
+                            )
+                        },
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.45f)),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Download,
+                            contentDescription = stringResource(Res.string.save_image),
+                            tint = Color.White,
+                        )
+                    }
+                }
+                IconButton(
+                    onClick = dismiss,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.45f)),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = stringResource(Res.string.video_close),
+                        tint = Color.White,
+                    )
+                }
+            }
+        }
+
         if (!browsing) {
             val shot = screenshots[pagerState.currentPage]
             val ratio = viewerRatios[shot.url] ?: screenshotAspectRatio(shot.orientation)
@@ -1847,7 +1554,6 @@ private fun ScreenshotViewer(
             val cardRect = cardBounds[shot.url]?.translate(-viewerOrigin)
                 ?: offscreenCardRect(screenshots, pagerState.currentPage, cardBounds, containerWidth, viewerOrigin)
                 ?: fitRect
-            // 圆角量化：squircleClip 每次半径变化都要重建笔刷
             val cornerDp by remember(progress) {
                 derivedStateOf { (SCREENSHOT_CORNER_DP * (1f - progress.value)).roundToInt() }
             }
@@ -1858,13 +1564,12 @@ private fun ScreenshotViewer(
                 placeholderMemoryCacheUrl = shot.url,
                 modifier = Modifier
                     .animatedRect { lerp(cardRect, fitRect, progress.value) }
-                    .squircleClip(cornerDp.dp),
+                    .clip(RoundedCornerShape(cornerDp.dp)),
             )
         }
     }
 }
 
-// 目标卡片已滚出视口时的收回终点：按最近已知卡片推算，飞向对应一侧屏幕外
 private fun offscreenCardRect(
     screenshots: List<AppScreenshot>,
     targetIndex: Int,
@@ -1895,12 +1600,12 @@ private fun CommentContent(comment: AppComment) {
             .filter { it.isNotEmpty() }
             .joinToString("\n")
     }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         CommentHeader(comment)
         Text(
             text = body,
-            color = COUITheme.colorScheme.labelPrimary,
-            style = COUITheme.textStyles.bodyL.copy(lineHeight = 22.sp),
+            color = MaterialTheme.colorScheme.onSurface,
+            style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
         )
     }
 }
@@ -1910,91 +1615,38 @@ private fun CommentHeader(comment: AppComment) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.Top,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = comment.userName,
-            color = COUITheme.colorScheme.labelSecondaryVariant,
-            style = COUITheme.textStyles.headlineXS.copy(lineHeight = 22.sp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
         if (comment.score > 0) {
-            Row {
-                // 无 key 的 remember 在 item 位置复用时会保留上一条评论的评分
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 val filled = remember(comment.score) { comment.score.roundToInt().coerceIn(1, 5) }
                 repeat(5) { index ->
                     if (index < filled) {
                         Icon(
-                            painter = painterResource(
-                                Res.drawable.ic_star_fill
-                            ),
+                            painter = painterResource(Res.drawable.ic_star_fill),
                             contentDescription = null,
-                            tint = Color(0xFFFFC100),
-                            modifier = Modifier.size(16.dp)
+                            tint = Color(0xFFFFB800),
+                            modifier = Modifier.size(15.dp),
                         )
                     } else {
                         Icon(
-                            painter = painterResource(
-                                Res.drawable.ic_star
-                            ),
+                            painter = painterResource(Res.drawable.ic_star),
                             contentDescription = null,
-                            tint = COUITheme.colorScheme.labelPrimary.copy(0.2f),
-                            modifier = Modifier.size(16.dp)
+                            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f),
+                            modifier = Modifier.size(15.dp),
                         )
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun InfoLine(
-    label: String,
-    value: String,
-    valueColor: Color = COUITheme.colorScheme.labelPrimary,
-    onValueClick: (() -> Unit)? = null,
-) {
-    if (value.isBlank()) return
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = label,
-            color = COUITheme.colorScheme.labelSecondaryVariant,
-            style = COUITheme.textStyles.headlineXS.copy(lineHeight = 22.sp),
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-        )
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .then(
-                    if (onValueClick != null) {
-                        Modifier.clickable(
-                            onClick = onValueClick,
-                            indication = null,
-                            interactionSource = null,
-                        )
-                    } else {
-                        Modifier
-                    },
-                ),
-            contentAlignment = Alignment.TopEnd,
-        ) {
-            Text(
-                text = value,
-                modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE),
-                color = valueColor,
-                style = COUITheme.textStyles.bodyM.copy(lineHeight = 18.sp),
-                textAlign = TextAlign.End,
-                maxLines = 1,
-            )
         }
     }
 }

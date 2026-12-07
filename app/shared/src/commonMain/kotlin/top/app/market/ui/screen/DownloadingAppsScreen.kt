@@ -1,31 +1,36 @@
 package top.app.market.ui.screen
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import org.jetbrains.compose.resources.stringResource
 import top.app.market.domain.model.download.DownloadPhase
 import top.app.market.domain.model.download.DownloadState
 import top.app.market.resources.Res
@@ -41,20 +46,15 @@ import top.app.market.resources.installing_short
 import top.app.market.resources.waiting_install_confirmation
 import top.app.market.ui.component.AppActionButton
 import top.app.market.ui.component.AppIcon
-import top.app.market.ui.component.CardSegmentContainer
-import top.app.market.ui.component.CouiVerticalScrollBar
+import top.app.market.ui.component.GlassCard
 import top.app.market.ui.component.MarketEmptyState
 import top.app.market.ui.component.MarketScaffold
+import top.app.market.ui.component.PageHorizontalPadding
 import top.app.market.ui.component.PageVerticalPadding
+import top.app.market.ui.component.SmallTagBadge
 import top.app.market.ui.model.AppActionKind
 import top.app.market.ui.util.appDisplayName
 import top.app.market.viewmodel.DownloadingAppsViewModel
-import org.jetbrains.compose.resources.stringResource
-import io.github.suqi8.coui.kmp.basic.Text
-import io.github.suqi8.coui.kmp.theme.COUITheme
-import io.github.suqi8.coui.kmp.utils.overScrollVertical
-import io.github.suqi8.coui.kmp.utils.rememberCOUIFlingBehavior
-import io.github.suqi8.coui.kmp.utils.scrollEndHaptic
 
 @Composable
 fun DownloadingAppsScreen(
@@ -70,60 +70,44 @@ fun DownloadingAppsScreen(
     MarketScaffold(
         title = stringResource(Res.string.downloading_apps),
         onBack = onBack,
-    ) { innerPadding, backdropModifier, scrollBehavior ->
+    ) { innerPadding ->
         val layoutDirection = LocalLayoutDirection.current
-        val contentPadding = PaddingValues(
-            start = innerPadding.calculateStartPadding(layoutDirection),
-            end = innerPadding.calculateEndPadding(layoutDirection),
-            top = innerPadding.calculateTopPadding() + PageVerticalPadding,
-            bottom = innerPadding.calculateBottomPadding() + PageVerticalPadding,
-        )
-        Box(modifier = Modifier.fillMaxSize()) {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .then(backdropModifier)
-                    .scrollEndHaptic()
-                    .overScrollVertical()
-                    .nestedScroll(scrollBehavior.nestedScrollConnection),
-                flingBehavior = rememberCOUIFlingBehavior(),
-                contentPadding = contentPadding,
-            ) {
-                if (entries.isEmpty()) {
-                    item(key = "empty") {
-                        MarketEmptyState(
-                            title = stringResource(Res.string.downloading_apps_empty),
-                            modifier = Modifier.fillParentMaxSize(),
-                        )
-                    }
-                } else {
-                    itemsIndexed(entries, key = { _, state -> state.packageName }) { index, state ->
-                        CardSegmentContainer(
-                            isFirst = index == 0,
-                            isLast = index == entries.lastIndex,
-                            dividerStartPadding = 76.dp,
-                            modifier = Modifier.animateItem(placementSpec = null),
-                        ) {
-                            DownloadingAppRow(
-                                state = state,
-                                actionText = downloadText,
-                                onOpenDetail = { onOpenDetail(state) },
-                                onResume = { viewModel.resume(state) },
-                                onInstallDownloaded = viewModel::installDownloaded,
-                                onCancel = viewModel::pause,
-                            )
-                        }
-                    }
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .navigationBarsPadding(),
+            contentPadding = PaddingValues(
+                start = innerPadding.calculateStartPadding(layoutDirection) + PageHorizontalPadding,
+                end = innerPadding.calculateEndPadding(layoutDirection) + PageHorizontalPadding,
+                top = innerPadding.calculateTopPadding() + PageVerticalPadding,
+                bottom = innerPadding.calculateBottomPadding() + PageVerticalPadding,
+            ),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (entries.isEmpty()) {
+                item(key = "empty") {
+                    MarketEmptyState(
+                        title = stringResource(Res.string.downloading_apps_empty),
+                        modifier = Modifier.fillParentMaxHeight(0.8f),
+                    )
+                }
+            } else {
+                items(
+                    items = entries,
+                    key = { state -> state.packageName },
+                ) { state ->
+                    DownloadingAppRow(
+                        state = state,
+                        actionText = downloadText,
+                        onOpenDetail = { onOpenDetail(state) },
+                        onResume = { viewModel.resume(state) },
+                        onInstallDownloaded = { viewModel.installDownloaded(state.packageName) },
+                        onCancel = { viewModel.pause(state.packageName) },
+                        modifier = Modifier.animateItem(placementSpec = null),
+                    )
                 }
             }
-            CouiVerticalScrollBar(
-                listState = listState,
-                trackPadding = PaddingValues(
-                    top = innerPadding.calculateTopPadding(),
-                    bottom = innerPadding.calculateBottomPadding(),
-                ),
-            )
         }
     }
 }
@@ -134,51 +118,117 @@ private fun DownloadingAppRow(
     actionText: String,
     onOpenDetail: () -> Unit,
     onResume: () -> Unit,
-    onInstallDownloaded: (String) -> Unit,
-    onCancel: (String) -> Unit,
+    onInstallDownloaded: () -> Unit,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onOpenDetail)
-            .padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    val showProgressBar = state.phase == DownloadPhase.DOWNLOADING ||
+        state.phase == DownloadPhase.PAUSED ||
+        state.phase == DownloadPhase.QUEUED ||
+        state.phase == DownloadPhase.INSTALLING
+
+    GlassCard(
+        modifier = modifier.fillMaxWidth(),
+        onClick = onOpenDetail,
+        contentPadding = PaddingValues(14.dp),
     ) {
-        AppIcon(
-            url = state.icon,
-            contentDescription = appDisplayName(state.displayName, state.source),
-            size = 48.dp,
-        )
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = appDisplayName(state.displayName, state.source),
-                color = COUITheme.colorScheme.labelPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = COUITheme.textStyles.headlineXS.copy(fontWeight = FontWeight.Medium),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            AppIcon(
+                url = state.icon,
+                size = 48.dp,
             )
-            Text(
-                text = statusText(state),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = COUITheme.textStyles.bodyM,
-                color = COUITheme.colorScheme.labelSecondaryVariant,
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = appDisplayName(state.displayName, state.source),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    when (state.phase) {
+                        DownloadPhase.PAUSED -> SmallTagBadge(
+                            text = stringResource(Res.string.download_paused),
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                        DownloadPhase.FAILED -> SmallTagBadge(
+                            text = stringResource(Res.string.download_failed),
+                            containerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.16f),
+                            contentColor = MaterialTheme.colorScheme.error,
+                        )
+                        DownloadPhase.DOWNLOADED -> SmallTagBadge(
+                            text = stringResource(
+                                if (state.isComplete) Res.string.download_ready else Res.string.download_finished
+                            ),
+                        )
+                        else -> Unit
+                    }
+                }
+                Text(
+                    text = statusText(state),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (state.phase == DownloadPhase.FAILED) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            AppActionButton(
+                text = actionText,
+                actionKind = AppActionKind.INSTALL,
+                downloadState = state,
+                onAction = onResume,
+                onResumeDownload = onResume,
+                onInstallDownloaded = { onInstallDownloaded() },
+                onCancel = onCancel,
+                modifier = Modifier.widthIn(min = 72.dp),
             )
         }
-        AppActionButton(
-            packageName = state.packageName,
-            actionText = actionText,
-            actionKind = AppActionKind.INSTALL,
-            downloadState = state,
-            onAction = onResume,
-            onResumeDownload = onResume,
-            onInstallDownloaded = onInstallDownloaded,
-            onCancel = onCancel,
-            minHeight = 34.dp,
-            insideMargin = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-            modifier = Modifier.widthIn(min = 70.dp),
-        )
+
+        if (showProgressBar) {
+            Spacer(Modifier.height(10.dp))
+            val progressValue = state.progress
+            val progressModifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(RoundedCornerShape(50))
+            val trackColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+            val indicatorColor = if (state.phase == DownloadPhase.PAUSED) {
+                MaterialTheme.colorScheme.secondary
+            } else {
+                MaterialTheme.colorScheme.primary
+            }
+            if ((state.phase == DownloadPhase.DOWNLOADING || state.phase == DownloadPhase.PAUSED) && progressValue != null) {
+                LinearProgressIndicator(
+                    progress = { progressValue.coerceIn(0, 100) / 100f },
+                    modifier = progressModifier,
+                    color = indicatorColor,
+                    trackColor = trackColor,
+                )
+            } else {
+                LinearProgressIndicator(
+                    modifier = progressModifier,
+                    color = indicatorColor,
+                    trackColor = trackColor,
+                )
+            }
+        }
     }
 }
 
