@@ -1,8 +1,7 @@
-﻿package top.app.market.install
+package top.app.market.install
 
 import android.content.Context
 import android.content.pm.PackageManager
-import android.os.Build
 import android.os.IBinder
 import android.util.Log
 import androidx.core.content.edit
@@ -27,8 +26,7 @@ internal class XmsfFirewallGate(private val context: Context) {
     }
 
     fun available(): Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                xmsfUid != null &&
+        xmsfUid != null &&
                 runCatching {
                     Shizuku.pingBinder() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
                 }.getOrDefault(false)

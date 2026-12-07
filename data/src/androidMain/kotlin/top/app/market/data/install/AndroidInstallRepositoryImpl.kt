@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
 import top.app.market.data.install.backend.InstallerBackendSelector
 import top.app.market.data.install.backend.PackageInstallerAccess
 import top.app.market.data.install.network.ArtifactSourceReader
@@ -228,7 +227,6 @@ internal class AndroidInstallRepositoryImpl(
 
     private suspend fun shouldRequestUserActionNotRequired(mode: InstallerMode): Boolean {
         if (
-            Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
             mode != InstallerMode.STANDARD ||
             !preferences.userActionNotRequiredConfigurable()
         ) {
@@ -256,18 +254,12 @@ internal class AndroidInstallRepositoryImpl(
                     is InstallSource.Local -> null
                 }
             }?.let { setOriginatingUri(Uri.parse(it)) }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                if (userActionNotRequired) {
-                    setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
-                }
-                setInstallScenario(PackageManager.INSTALL_SCENARIO_FAST)
+            if (userActionNotRequired) {
+                setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                setPackageSource(PackageInstaller.PACKAGE_SOURCE_STORE)
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                setInstallerPackageName(installerPackageName)
-            }
+            setInstallScenario(PackageManager.INSTALL_SCENARIO_FAST)
+            setPackageSource(PackageInstaller.PACKAGE_SOURCE_STORE)
+            setInstallerPackageName(installerPackageName)
             // MODE_FULL_INSTALL 本身已是替换语义，隐藏字段不可访问时不应连累整次安装
             runCatching { enableReplaceExisting() }
         }

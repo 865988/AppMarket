@@ -1,9 +1,8 @@
-﻿package top.app.market.platform
+package top.app.market.platform
 
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
-import android.os.Build
 import androidx.activity.result.ActivityResultLauncher
 import androidx.core.content.ContextCompat
 
@@ -68,7 +67,7 @@ class AndroidPermissionCoordinator(private val context: Context) {
     }
 
     fun requestNotifications(onResult: () -> Unit): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || hasPermission(Manifest.permission.POST_NOTIFICATIONS)) {
+        if (hasPermission(Manifest.permission.POST_NOTIFICATIONS)) {
             onResult()
             return true
         }

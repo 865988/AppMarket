@@ -7,7 +7,6 @@ import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
-import android.os.Build
 import top.app.market.data.platform.debugLog
 import top.app.market.domain.exception.InstalledPackagesUnavailableException
 import top.app.market.domain.model.installed.InstalledPackage
@@ -68,12 +67,7 @@ class AndroidInstalledPackagesRepositoryImpl(
         val pm = context.packageManager
         val flags = updatePackageQueryFlags()
         val info = runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                pm.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(flags.toLong()))
-            } else {
-                @Suppress("DEPRECATION")
-                pm.getPackageInfo(packageName, flags)
-            }
+            pm.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(flags.toLong()))
         }.getOrNull() ?: return@withContext null
 
         info.toInstalledPackage(pm)
@@ -96,12 +90,7 @@ class AndroidInstalledPackagesRepositoryImpl(
             addAction(Intent.ACTION_PACKAGE_FULLY_REMOVED)
             addDataScheme("package")
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            appContext.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            @Suppress("UnspecifiedRegisterReceiverFlag")
-            appContext.registerReceiver(receiver, filter)
-        }
+        appContext.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
     }
 
     private suspend fun confirmedScan(): List<InstalledPackage> {
@@ -141,12 +130,7 @@ class AndroidInstalledPackagesRepositoryImpl(
     private fun scan(): List<InstalledPackage> {
         val pm = context.packageManager
         val flags = updatePackageQueryFlags()
-        val packages = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            pm.getInstalledPackages(PackageManager.PackageInfoFlags.of(flags.toLong()))
-        } else {
-            @Suppress("DEPRECATION")
-            pm.getInstalledPackages(flags)
-        }
+        val packages = pm.getInstalledPackages(PackageManager.PackageInfoFlags.of(flags.toLong()))
         return packages.asSequence().filter { info ->
             val privateFlags = info.applicationInfo?.flags ?: 0
             privateFlags and FLAG_INSTALLED_FOR_USER != 0 && isUpdateInfoEligible(info)
@@ -181,10 +165,7 @@ class AndroidInstalledPackagesRepositoryImpl(
                 PackageManager.MATCH_DISABLED_UNTIL_USED_COMPONENTS or
                 PackageManager.GET_PERMISSIONS or
                 PackageManager.GET_SIGNING_CERTIFICATES or
-                matchApexFlag()
-
-    private fun matchApexFlag(): Int =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) PackageManager.MATCH_APEX else 0
+                PackageManager.MATCH_APEX
 
     private fun isSystemUpdateCandidate(info: PackageInfo, flags: Int): Boolean {
         if (flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0) return true
@@ -253,14 +234,9 @@ class AndroidInstalledPackagesRepositoryImpl(
         }
     }.concatToString()
 
-    @Suppress("DEPRECATION")
     private fun installOrigin(pm: PackageManager, packageName: String, isSystemApp: Boolean): String {
         val installer = runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                pm.getInstallSourceInfo(packageName).installingPackageName
-            } else {
-                pm.getInstallerPackageName(packageName)
-            }
+            pm.getInstallSourceInfo(packageName).installingPackageName
         }.getOrNull()
         return installer ?: if (isSystemApp) OPPO_PRELOAD_ORIGIN else ""
     }

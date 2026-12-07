@@ -1,10 +1,9 @@
-﻿package top.app.market.data.install.storage
+package top.app.market.data.install.storage
 
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
-import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import top.app.market.domain.model.install.InstallRequest
@@ -60,11 +59,7 @@ internal class MediaStorePackageStore(
      * 若按"不在索引里"删，一次索引丢失就会清空用户下载目录里的全部安装包。
      */
     suspend fun sweepOrphans() = withContext(Dispatchers.IO) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            runCatching { sweepPendingEntries() }
-        } else {
-            runCatching { sweepLegacyOrphans() }
-        }
+        runCatching { sweepPendingEntries() }
         Unit
     }
 
@@ -83,19 +78,6 @@ internal class MediaStorePackageStore(
         }
     }
 
-    /** Q 以下没有 pending 概念，只能靠索引比对，因此索引为空时一律不动。 */
-    private suspend fun sweepLegacyOrphans() {
-        val known = index.all().flatMapTo(mutableSetOf()) { saved -> saved.artifacts.map { it.uri } }
-        if (known.isEmpty()) return
-        val base = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: return
-        File(base, "AppMarket").walkBottomUp().forEach { entry ->
-            when {
-                entry.isFile && Uri.fromFile(entry).toString() !in known -> entry.delete()
-                entry.isDirectory && entry.listFiles()?.isEmpty() == true -> entry.delete()
-            }
-        }
-    }
-
     fun openInput(uri: String): InputStream {
         val parsed = Uri.parse(uri)
         return when (parsed.scheme) {
@@ -109,24 +91,16 @@ internal class MediaStorePackageStore(
 
     private fun createTarget(request: InstallRequest, index: Int, sessionName: String): PendingArtifactTarget {
         val fileName = displayFileName(request, index, sessionName)
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val relativePath = buildRelativePath(request)
-            val values = ContentValues().apply {
-                put(MediaStore.Downloads.DISPLAY_NAME, fileName)
-                put(MediaStore.Downloads.MIME_TYPE, APK_MIME)
-                put(MediaStore.Downloads.RELATIVE_PATH, relativePath)
-                put(MediaStore.Downloads.IS_PENDING, 1)
-            }
-            val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                ?: error("Unable to create download entry")
-            PendingArtifactTarget(uri, fileName)
-        } else {
-            val base = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
-                ?: error("External downloads directory is unavailable")
-            val directory = File(base, buildLegacySubdirectory(request)).apply { mkdirs() }
-            val file = uniqueFile(directory, fileName)
-            PendingArtifactTarget(Uri.fromFile(file), file.name)
+        val relativePath = buildRelativePath(request)
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+            put(MediaStore.Downloads.MIME_TYPE, APK_MIME)
+            put(MediaStore.Downloads.RELATIVE_PATH, relativePath)
+            put(MediaStore.Downloads.IS_PENDING, 1)
         }
+        val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+            ?: error("Unable to create download entry")
+        return PendingArtifactTarget(uri, fileName)
     }
 
     private fun displayFileName(request: InstallRequest, index: Int, sessionName: String): String {
@@ -139,21 +113,6 @@ internal class MediaStorePackageStore(
         val root = "${Environment.DIRECTORY_DOWNLOADS}/AppMarket"
         if (request.artifacts.size == 1) return root
         return "$root/${sanitizeFileName("${request.packageName}-${request.versionCode}")}"
-    }
-
-    private fun buildLegacySubdirectory(request: InstallRequest): String =
-        if (request.artifacts.size == 1) "AppMarket"
-        else "AppMarket/${sanitizeFileName("${request.packageName}-${request.versionCode}")}"
-
-    private fun uniqueFile(directory: File, requestedName: String): File {
-        val base = requestedName.removeSuffix(".apk")
-        var candidate = File(directory, requestedName)
-        var suffix = 1
-        while (candidate.exists()) {
-            candidate = File(directory, "$base-$suffix.apk")
-            suffix += 1
-        }
-        return candidate
     }
 
     private fun canRead(uri: Uri): Boolean = runCatching {
@@ -190,10 +149,8 @@ internal class MediaStorePackageStore(
         }
 
         suspend fun publish(): SavedPackage = withContext(Dispatchers.IO) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val values = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
-                targets.forEach { context.contentResolver.update(it.uri, values, null, null) }
-            }
+            val values = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
+            targets.forEach { context.contentResolver.update(it.uri, values, null, null) }
             val artifacts = targets.map { target ->
                 val (name, size) = resolveMetadata(target)
                 SavedPackageArtifact(target.uri.toString(), name, size)

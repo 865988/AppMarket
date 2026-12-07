@@ -1,10 +1,9 @@
-﻿package top.app.market.install
+package top.app.market.install
 
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.IntentSender
-import android.os.Build
 import top.app.market.data.install.platform.InstallStatusIntentFactory
 
 internal class InstallStatusIntentFactoryImpl(
@@ -17,8 +16,7 @@ internal class InstallStatusIntentFactoryImpl(
             .putExtra(InstallResultReceiver.EXTRA_SESSION_ID, sessionId)
             .putExtra(InstallResultReceiver.EXTRA_PACKAGE_NAME, packageName)
             .putExtra(InstallResultReceiver.EXTRA_DISPLAY_NAME, displayName)
-        val flags = PendingIntent.FLAG_UPDATE_CURRENT or
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
         return PendingIntent.getBroadcast(context, sessionId, intent, flags).intentSender
     }
 }

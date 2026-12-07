@@ -1,10 +1,9 @@
-﻿package top.app.market.install
+package top.app.market.install
 
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
-import android.os.Build
 import top.app.market.data.install.platform.InstallResultHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -34,12 +33,7 @@ class InstallResultReceiver : BroadcastReceiver(), KoinComponent {
                 withTimeoutOrNull(BROADCAST_TIMEOUT_MS.milliseconds) {
                     if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
                         runCatching { handler.onPendingUserAction(taskId) }
-                        val confirmIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
-                        } else {
-                            @Suppress("DEPRECATION")
-                            intent.getParcelableExtra(Intent.EXTRA_INTENT)
-                        }
+                        val confirmIntent = intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
                         // 前台直接拉起确认页；后台改发高优先级通知，避免任务无声卡死
                         val launched = notifications.handleUserConfirmation(packageName, displayName, confirmIntent)
                         if (!launched && confirmIntent == null) {

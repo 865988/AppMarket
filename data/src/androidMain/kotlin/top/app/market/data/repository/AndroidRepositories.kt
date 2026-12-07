@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
-import android.os.Build
 import android.os.SystemClock
 import top.app.market.data.install.platform.PackageChangeHandler
 import top.app.market.domain.model.installed.PackageChange
@@ -41,14 +40,9 @@ class PackageRepositoryImpl(private val context: Context) : PackageRepository, P
     override suspend fun installedVersionName(packageName: String): String? =
         withContext(Dispatchers.IO) {
             runCatching {
-                val pm = context.packageManager
-                val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    pm.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0))
-                } else {
-                    @Suppress("DEPRECATION")
-                    pm.getPackageInfo(packageName, 0)
-                }
-                info.versionName
+                context.packageManager
+                    .getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0))
+                    .versionName
             }.getOrNull()
         }
 
@@ -65,14 +59,8 @@ class PackageRepositoryImpl(private val context: Context) : PackageRepository, P
         return scanned
     }
 
-    @Suppress("DEPRECATION")
     private fun scanInstalledVersions(): Map<String, Long> {
-        val pm = context.packageManager
-        val packages = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            pm.getInstalledPackages(PackageManager.PackageInfoFlags.of(0))
-        } else {
-            pm.getInstalledPackages(0)
-        }
+        val packages = context.packageManager.getInstalledPackages(PackageManager.PackageInfoFlags.of(0))
         return buildMap {
             packages.forEach { put(it.packageName, it.longVersionCode) }
         }
@@ -98,13 +86,7 @@ class PackageRepositoryImpl(private val context: Context) : PackageRepository, P
     }
 
     private fun packageInfo(packageName: String): PackageInfo? = runCatching {
-        val pm = context.packageManager
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            pm.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0))
-        } else {
-            @Suppress("DEPRECATION")
-            pm.getPackageInfo(packageName, 0)
-        }
+        context.packageManager.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0))
     }.getOrNull()
 
     override fun openApp(packageName: String): Boolean {
@@ -118,9 +100,19 @@ class PackageRepositoryImpl(private val context: Context) : PackageRepository, P
         if (link.isBlank()) return false
         val intent = runCatching {
             if (link.startsWith("intent:", ignoreCase = true)) {
-                Intent.parseUri(link, Intent.URI_INTENT_SCHEME)
+                Intent.parseUri(link, Intent.URI_INTENT_SCHEME).apply {
+                    val dataScheme = data?.scheme?.lowercase()
+                    if (dataScheme in BLOCKED_LINK_SCHEMES) return false
+                    addCategory(Intent.CATEGORY_BROWSABLE)
+                    component = null
+                    selector = null
+                    flags = flags and URI_GRANT_FLAGS.inv()
+                }
             } else {
-                Intent(Intent.ACTION_VIEW, android.net.Uri.parse(link))
+                val uri = android.net.Uri.parse(link)
+                val scheme = uri.scheme?.lowercase()
+                if (scheme.isNullOrBlank() || scheme in BLOCKED_LINK_SCHEMES) return false
+                Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)
             }
         }.getOrNull() ?: return false
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -129,5 +121,11 @@ class PackageRepositoryImpl(private val context: Context) : PackageRepository, P
 
     private companion object {
         const val VERSION_CACHE_TTL_MS = 5 * 60 * 1000L
+        val BLOCKED_LINK_SCHEMES = setOf("file", "content", "android-app", "intent")
+        const val URI_GRANT_FLAGS =
+            Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
+                Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
     }
 }

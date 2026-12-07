@@ -1,4 +1,4 @@
-﻿package top.app.market.install
+package top.app.market.install
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -8,7 +8,6 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
-import android.os.Build
 import androidx.core.app.NotificationCompat
 import top.app.market.MainActivity
 import top.app.market.R
@@ -129,7 +128,7 @@ internal object InstallNotifications {
             )
         }
 
-        if (promoteLiveUpdate && Build.VERSION.SDK_INT >= 36) {
+        if (promoteLiveUpdate) {
             applyLiveUpdate(builder, content)
         } else {
             when {

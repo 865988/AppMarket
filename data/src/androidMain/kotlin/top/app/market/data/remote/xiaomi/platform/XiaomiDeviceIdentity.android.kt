@@ -369,12 +369,7 @@ internal class AndroidXiaomiDeviceIdentityDataSource(
                     }
                     if (code != 1) return super.onTransact(code, dataParcel, reply, flags)
                     dataParcel.enforceInterface(RESPONSE_DESCRIPTOR)
-                    resultBundle = if (android.os.Build.VERSION.SDK_INT >= 33) {
-                        dataParcel.readTypedObject(Bundle.CREATOR)
-                    } else {
-                        @Suppress("DEPRECATION")
-                        dataParcel.readParcelable(Bundle::class.java.classLoader)
-                    }
+                    resultBundle = dataParcel.readTypedObject(Bundle.CREATOR)
                     resultLatch.countDown()
                     return true
                 }
@@ -420,17 +415,11 @@ internal class AndroidXiaomiDeviceIdentityDataSource(
     }
 }
 
-private fun canResolveService(context: Context, intent: android.content.Intent): Boolean {
-    return if (android.os.Build.VERSION.SDK_INT >= 33) {
-        context.packageManager.resolveService(
-            intent,
-            PackageManager.ResolveInfoFlags.of(0),
-        ) != null
-    } else {
-        @Suppress("DEPRECATION")
-        context.packageManager.resolveService(intent, 0) != null
-    }
-}
+private fun canResolveService(context: Context, intent: android.content.Intent): Boolean =
+    context.packageManager.resolveService(
+        intent,
+        PackageManager.ResolveInfoFlags.of(0),
+    ) != null
 
 private object ContextExecutor : Executor {
     override fun execute(command: Runnable) {
@@ -473,11 +462,7 @@ private fun bindServiceBlocking(
         }
     }
     val bound = runCatching {
-        if (android.os.Build.VERSION.SDK_INT >= 29) {
-            context.bindService(intent, Context.BIND_AUTO_CREATE, ContextExecutor, connection)
-        } else {
-            context.bindService(intent, connection, Context.BIND_AUTO_CREATE)
-        }
+        context.bindService(intent, Context.BIND_AUTO_CREATE, ContextExecutor, connection)
     }.getOrDefault(false)
     if (!bound) {
         runCatching { context.unbindService(connection) }
@@ -489,15 +474,9 @@ private fun bindServiceBlocking(
     return null
 }
 
-@Suppress("DEPRECATION")
 private fun packageVersionCode(context: Context, pkg: String): String {
-    val pm = context.packageManager
     val info = runCatching {
-        if (android.os.Build.VERSION.SDK_INT >= 33) {
-            pm.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(0))
-        } else {
-            pm.getPackageInfo(pkg, 0)
-        }
+        context.packageManager.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(0))
     }.getOrNull() ?: return ""
     return info.longVersionCode.toString()
 }

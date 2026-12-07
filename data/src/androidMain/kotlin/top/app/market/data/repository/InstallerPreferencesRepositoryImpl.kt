@@ -2,7 +2,6 @@ package top.app.market.data.repository
 
 import android.content.Context
 import android.content.pm.ApplicationInfo
-import android.os.Build
 import top.app.market.data.install.HyperOsFocusCapability
 import top.app.market.data.local.PreferenceChanges
 import top.app.market.data.local.PreferencesDataSource
@@ -66,8 +65,7 @@ internal class InstallerPreferencesRepositoryImpl(
     }
 
     override fun userActionNotRequiredConfigurable(): Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                context.applicationInfo.flags and SYSTEM_APP_FLAGS == 0
+        context.applicationInfo.flags and SYSTEM_APP_FLAGS == 0
 
     override suspend fun userActionNotRequiredEnabled(): Boolean =
         preferences.read(InstallerPreferenceKeys.UserActionNotRequired)

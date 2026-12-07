@@ -1,9 +1,8 @@
-﻿package top.app.market.data.install.backend
+package top.app.market.data.install.backend
 
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageInstaller
-import android.os.Build
 import android.os.IBinder
 import android.os.IInterface
 import android.os.Process
@@ -39,26 +38,14 @@ internal class PrivilegedPackageInstallerFactory(
     private fun constructPackageInstaller(installer: IInterface, callerPackageName: String): PackageInstaller {
         val installerClass = Class.forName("android.content.pm.IPackageInstaller")
         val userId = Process.myUid() / 100000
-        val constructor = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            PackageInstaller::class.java.getDeclaredConstructor(
-                installerClass,
-                String::class.java,
-                String::class.java,
-                Int::class.javaPrimitiveType,
-            )
-        } else {
-            PackageInstaller::class.java.getDeclaredConstructor(
-                installerClass,
-                String::class.java,
-                Int::class.javaPrimitiveType,
-            )
-        }
+        val constructor = PackageInstaller::class.java.getDeclaredConstructor(
+            installerClass,
+            String::class.java,
+            String::class.java,
+            Int::class.javaPrimitiveType,
+        )
         constructor.isAccessible = true
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            constructor.newInstance(installer, callerPackageName, null, userId) as PackageInstaller
-        } else {
-            constructor.newInstance(installer, callerPackageName, userId) as PackageInstaller
-        }
+        return constructor.newInstance(installer, callerPackageName, null, userId) as PackageInstaller
     }
 
     @SuppressLint("DiscouragedPrivateApi")

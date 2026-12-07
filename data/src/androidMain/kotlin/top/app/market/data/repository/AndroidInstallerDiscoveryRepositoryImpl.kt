@@ -1,10 +1,9 @@
-﻿package top.app.market.data.repository
+package top.app.market.data.repository
 
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
 import top.app.market.domain.model.installer.InstallerCandidate
 import top.app.market.domain.repository.InstallerDiscoveryRepository
 import kotlinx.coroutines.Dispatchers
@@ -51,12 +50,7 @@ internal class AndroidInstallerDiscoveryRepositoryImpl(
     }
 
     private fun PackageManager.queryAll(intent: Intent) =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            queryIntentActivities(intent, PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_ALL.toLong()))
-        } else {
-            @Suppress("DEPRECATION")
-            queryIntentActivities(intent, PackageManager.MATCH_ALL)
-        }
+        queryIntentActivities(intent, PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_ALL.toLong()))
 
     private companion object {
         const val APK_MIME = "application/vnd.android.package-archive"

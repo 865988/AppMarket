@@ -19,6 +19,7 @@ pluginManagement {
 }
 
 dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         google {
             mavenContent {
@@ -28,9 +29,21 @@ dependencyResolutionManagement {
             }
         }
         mavenCentral()
-        maven("https://jitpack.io")
-        maven("https://developer.huawei.com/repo")
-        maven("https://developer.hihonor.com/repo")
+        maven("https://jitpack.io") {
+            mavenContent {
+                includeGroupAndSubgroups("com.github")
+            }
+        }
+        maven("https://developer.huawei.com/repo") {
+            mavenContent {
+                includeGroupAndSubgroups("com.huawei")
+            }
+        }
+        maven("https://developer.hihonor.com/repo") {
+            mavenContent {
+                includeGroupAndSubgroups("com.hihonor")
+            }
+        }
     }
 }
 
@@ -40,7 +53,5 @@ plugins {
 
 include(":domain")
 include(":data")
-include(":compat:coui-shader")
 include(":app:shared")
 include(":app:android")
-include(":app:desktop")
