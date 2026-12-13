@@ -10,7 +10,7 @@ enum class HomePage(val token: String) {
     SETTINGS("settings");
 
     companion object {
-        /** Resolve from a persisted [token]; unknown/null falls back to [UPDATES]. */
-        fun fromToken(token: String?): HomePage = entries.firstOrNull { it.token == token } ?: UPDATES
+        /** Resolve from a persisted [token]; unknown/null falls back to [TODAY]. */
+        fun fromToken(token: String?): HomePage = entries.firstOrNull { it.token == token } ?: TODAY
     }
 }

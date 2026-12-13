@@ -60,13 +60,14 @@ class StoreMigrationTest {
     }
 
     @Test
-    fun freshInstallEnablesCategoryTabsByDefault() = runTest {
+    fun freshInstallEnablesDefaultTabsAndOrder() = runTest {
         val store = ControlledPreferencesDataSource(eagerDefaults = true)
         val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
         try {
             val prefs = ThemePreferencesRepositoryImpl(store, scope, RecordingThemePlatformPreferences())
             advanceUntilIdle()
-            assertEquals(setOf("today", "games", "apps", "updates", "search"), prefs.enabledTabs.value)
+            assertEquals(setOf("today", "search", "updates"), prefs.enabledTabs.value)
+            assertEquals(listOf("today", "search", "updates", "settings", "games", "apps"), prefs.tabOrder.value)
         } finally {
             scope.cancel()
         }
@@ -119,7 +120,7 @@ class StoreMigrationTest {
         advanceUntilIdle()
 
         assertTrue(prefs.initialized.value)
-        assertEquals(HomePage.UPDATES, prefs.homePage.value)
+        assertEquals(HomePage.TODAY, prefs.homePage.value)
         assertTrue(prefs.showSystemUpdates.value)
         scope.cancel()
     }

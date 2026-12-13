@@ -233,9 +233,9 @@ internal class ThemePreferencesRepositoryImpl(
 
     private companion object {
         val PERMANENT_TABS = setOf("updates", "search")
-        val DEFAULT_TABS = setOf("today", "games", "apps", "updates", "search")
-        val ALL_TOGGLE_AND_PERMANENT_TABS = DEFAULT_TABS
-        val DEFAULT_TAB_ORDER = listOf("updates", "search", "today", "games", "apps", "settings")
+        val DEFAULT_TABS = setOf("today", "search", "updates")
+        val ALL_TOGGLE_AND_PERMANENT_TABS = setOf("today", "games", "apps", "updates", "search")
+        val DEFAULT_TAB_ORDER = listOf("today", "search", "updates", "settings", "games", "apps")
 
         fun parseTabs(raw: String?): Set<String> {
             if (raw.isNullOrBlank()) return DEFAULT_TABS
