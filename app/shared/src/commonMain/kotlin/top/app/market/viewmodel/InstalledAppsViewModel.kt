@@ -28,7 +28,7 @@ data class InstalledAppsUiState(
     val appListPermissionRequired: Boolean = false,
     val loadFailed: Boolean = false,
     val query: String = "",
-    val showSystemApps: Boolean = false,
+    val showSystemApps: Boolean = true,
     val preferredSource: AppSource = AppSource.XIAOMI,
     val totalCount: Int = 0,
     val apps: List<InstalledPackage> = emptyList(),
@@ -50,7 +50,7 @@ class InstalledAppsViewModel(
 
     private val _raw = MutableStateFlow(RawInstalledApps())
     private val _query = MutableStateFlow("")
-    private val _showSystemApps = MutableStateFlow(false)
+    private val _showSystemApps = MutableStateFlow(true)
     private var loadJob: Job? = null
 
     val uiState: StateFlow<InstalledAppsUiState> =

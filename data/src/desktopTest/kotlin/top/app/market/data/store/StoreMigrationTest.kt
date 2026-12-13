@@ -264,15 +264,15 @@ private class ControlledPreferencesDataSource(
     }
 
     fun emitDefaultsForRemainingUpdatePreferences() {
-        emit(UpdatePreferenceKeys.RemoveSearchAds, false)
-        emit(UpdatePreferenceKeys.FilterQuickGames, false)
-        emit(UpdatePreferenceKeys.FilterReservationApps, false)
-        emit(UpdatePreferenceKeys.ShowAppComments, false)
-        emit(UpdatePreferenceKeys.ShowSameDeveloper, false)
-        emit(UpdatePreferenceKeys.ShowPromotions, false)
-        emit(UpdatePreferenceKeys.DetectClipboardLinks, true)
-        emit(UpdatePreferenceKeys.PrefetchAppDetails, true)
-        emit(UpdatePreferenceKeys.StripAppNameSubtitle, false)
+        emit(UpdatePreferenceKeys.RemoveSearchAds, UpdatePreferenceKeys.RemoveSearchAds.default)
+        emit(UpdatePreferenceKeys.FilterQuickGames, UpdatePreferenceKeys.FilterQuickGames.default)
+        emit(UpdatePreferenceKeys.FilterReservationApps, UpdatePreferenceKeys.FilterReservationApps.default)
+        emit(UpdatePreferenceKeys.ShowAppComments, UpdatePreferenceKeys.ShowAppComments.default)
+        emit(UpdatePreferenceKeys.ShowSameDeveloper, UpdatePreferenceKeys.ShowSameDeveloper.default)
+        emit(UpdatePreferenceKeys.ShowPromotions, UpdatePreferenceKeys.ShowPromotions.default)
+        emit(UpdatePreferenceKeys.DetectClipboardLinks, UpdatePreferenceKeys.DetectClipboardLinks.default)
+        emit(UpdatePreferenceKeys.PrefetchAppDetails, UpdatePreferenceKeys.PrefetchAppDetails.default)
+        emit(UpdatePreferenceKeys.StripAppNameSubtitle, UpdatePreferenceKeys.StripAppNameSubtitle.default)
         // 空串代表未配置过，回退默认源
         emit(UpdatePreferenceKeys.SearchSources, "")
         emit(UpdatePreferenceKeys.TodaySource, "")

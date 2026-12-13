@@ -36,9 +36,9 @@ data class UpdatesUiState(
     val checkFailed: Boolean = false,
     val appListPermissionRequired: Boolean = false,
     val showSystemUpdates: Boolean = true,
-    val removeSearchAds: Boolean = false,
-    val filterQuickGames: Boolean = false,
-    val filterReservationApps: Boolean = false,
+    val removeSearchAds: Boolean = true,
+    val filterQuickGames: Boolean = true,
+    val filterReservationApps: Boolean = true,
     val updates: List<MarketAppInfo> = emptyList(),
 )
 

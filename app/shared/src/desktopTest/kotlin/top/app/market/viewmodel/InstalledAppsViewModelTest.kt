@@ -32,7 +32,7 @@ import kotlin.test.assertTrue
 class InstalledAppsViewModelTest {
 
     @Test
-    fun hidesSystemAppsByDefaultAndSortsAlphabetically() = runTest {
+    fun showsSystemAppsByDefaultAndSortsAlphabetically() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {
             val vm = createViewModel(
@@ -46,12 +46,16 @@ class InstalledAppsViewModelTest {
 
             val state = vm.uiState.value
             assertFalse(state.loading)
-            assertEquals(listOf("com.example.alpha", "com.example.zeta"), state.apps.map { it.packageName })
-
-            vm.setShowSystemApps(true)
-            advanceUntilIdle()
+            assertTrue(state.showSystemApps)
             assertEquals(
                 listOf("com.example.alpha", "com.android.systemui", "com.example.zeta"),
+                state.apps.map { it.packageName },
+            )
+
+            vm.setShowSystemApps(false)
+            advanceUntilIdle()
+            assertEquals(
+                listOf("com.example.alpha", "com.example.zeta"),
                 vm.uiState.value.apps.map { it.packageName },
             )
         } finally {
