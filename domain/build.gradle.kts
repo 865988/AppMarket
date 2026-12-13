@@ -12,15 +12,9 @@ kotlin {
         compileSdk { version = release(ProjectConfig.Android.COMPILE_SDK) }
         minSdk = ProjectConfig.Android.MIN_SDK
         namespace = "${ProjectConfig.PACKAGE_NAME}.domain"
+        withHostTest {}
         compilerOptions {
             jvmTarget.set(targetJvm)
-        }
-    }
-
-    jvm("desktop") {
-        compilerOptions {
-            jvmTarget.set(targetJvm)
-            freeCompilerArgs.add("-Xjdk-release=${ProjectConfig.JVM_TARGET}")
         }
     }
 
@@ -28,7 +22,7 @@ kotlin {
         commonMain.dependencies {
             api(libs.kotlinx.coroutines.core)
         }
-        named("desktopTest").dependencies {
+        named("androidHostTest").dependencies {
             implementation(kotlin("test-junit"))
         }
     }

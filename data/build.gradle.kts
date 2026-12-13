@@ -12,15 +12,9 @@ kotlin {
         compileSdk { version = release(ProjectConfig.Android.COMPILE_SDK) }
         minSdk = ProjectConfig.Android.MIN_SDK
         namespace = "${ProjectConfig.PACKAGE_NAME}.data"
+        withHostTest {}
         compilerOptions {
             jvmTarget.set(targetJvm)
-        }
-    }
-
-    jvm("desktop") {
-        compilerOptions {
-            jvmTarget.set(targetJvm)
-            freeCompilerArgs.add("-Xjdk-release=${ProjectConfig.JVM_TARGET}")
         }
     }
 
@@ -47,11 +41,8 @@ kotlin {
                 implementation(libs.ktor.client.okhttp)
             }
         }
-        named("desktopMain") {
-            dependsOn(jvmMain)
-        }
-        named("desktopTest").dependencies {
-            implementation(kotlin("test"))
+        named("androidHostTest").dependencies {
+            implementation(kotlin("test-junit"))
             implementation(libs.kotlinx.coroutines.test)
         }
     }

@@ -1,4 +1,4 @@
-﻿package top.app.market.patch
+package top.app.market.patch
 
 import top.app.market.data.remote.xiaomi.XiaomiApi
 import top.app.market.di.dataModules
@@ -115,7 +115,12 @@ class LiveDeltaCrossCheckTest {
     private fun download(url: String, headers: Map<String, String>, target: File) {
         val client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.ALWAYS).build()
         val builder = HttpRequest.newBuilder(URI.create(url))
-        headers.forEach { (k, v) -> runCatching { builder.header(k, v) } }
+        headers.forEach { (k, v) ->
+            try {
+                builder.header(k, v)
+            } catch (_: IllegalArgumentException) {
+            }
+        }
         val response = client.send(builder.build(), HttpResponse.BodyHandlers.ofFile(target.toPath()))
         check(response.statusCode() in 200..299) { "download failed ${response.statusCode()} for $url" }
     }

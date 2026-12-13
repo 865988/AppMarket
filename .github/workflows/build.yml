@@ -70,7 +70,7 @@ jobs:
         shell: bash
         run: |
           chmod +x gradlew
-          ./gradlew :domain:desktopTest :data:desktopTest :app:shared:desktopTest :app:android:assembleRelease --console=plain
+          ./gradlew :domain:testAndroidHostTest :data:testAndroidHostTest :app:shared:testAndroidHostTest :app:android:assembleRelease --console=plain
           APK_PATH=$(find app/android/build/outputs/apk/release -name '*.apk' | head -n 1)
           if [ -z "$APK_PATH" ]; then
             echo "No release APK found!"

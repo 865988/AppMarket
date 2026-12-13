@@ -25,20 +25,13 @@ kotlin {
         }
         minSdk = ProjectConfig.Android.MIN_SDK
         namespace = "${ProjectConfig.PACKAGE_NAME}.app.shared"
+        withHostTest {}
         compilerOptions {
             jvmTarget.set(targetJvm)
-        }
-    }
-
-    jvm("desktop") {
-        compilerOptions {
-            jvmTarget.set(targetJvm)
-            freeCompilerArgs.add("-Xjdk-release=${ProjectConfig.JVM_TARGET}")
         }
     }
 
     sourceSets {
-        val desktopMain = getByName("desktopMain")
         val commonMain = getByName("commonMain") {
             kotlin.srcDir(generatedSrcDir.map { it.dir("kotlin") })
         }
@@ -67,15 +60,10 @@ kotlin {
             implementation(libs.androidx.core.ktx)
         }
 
-        desktopMain.dependencies {
-            implementation(compose.desktop.currentOs)
-        }
-
-        getByName("desktopTest").dependencies {
-            implementation(kotlin("test"))
+        named("androidHostTest").dependencies {
+            implementation(kotlin("test-junit"))
             implementation(libs.kotlinx.coroutines.test)
         }
-
     }
 }
 
