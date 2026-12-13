@@ -181,7 +181,7 @@ internal class AndroidDownloadDataSource(
                 } ?: return@withLock null
                 tasks.update(candidate.id) {
                     it.copy(
-                        phase = DownloadPhase.QUEUED,
+                        phase = DownloadPhase.INSTALLING,
                         progress = 100,
                         errorMessage = "",
                         externalInstallerPackage = null,
@@ -267,8 +267,13 @@ internal class AndroidDownloadDataSource(
             return
         }
         try {
-            // 「全部更新」会一次拉起几十个任务，不限并发会切碎带宽并塞满暂存区
-            val needsSlot = record.request.artifacts.any { it.source !is InstallSource.Local }
+            // 「全部更新」会一次拉起几十个任务，不限并发会切碎带宽并塞满暂存区；
+            // 已完整暂存在本地的安装包直接进入安装阶段，不再重播下载进度动画。
+            val alreadyStaged = record.installAfterDownload && (
+                record.request.artifacts.all { it.source is InstallSource.Local } ||
+                    staging.hasCompleteArtifacts(record.id, record.request.artifacts)
+                )
+            val needsSlot = !alreadyStaged && record.request.artifacts.any { it.source !is InstallSource.Local }
             if (needsSlot) {
                 updateRecord(taskId) { it.copy(phase = DownloadPhase.QUEUED, errorMessage = "") }
                 downloadSlots.acquire()
@@ -277,7 +282,8 @@ internal class AndroidDownloadDataSource(
             try {
                 updateRecord(taskId) {
                     it.copy(
-                        phase = DownloadPhase.DOWNLOADING,
+                        phase = if (alreadyStaged) DownloadPhase.INSTALLING else DownloadPhase.DOWNLOADING,
+                        progress = if (alreadyStaged) 100 else it.progress,
                         errorMessage = "",
                     )
                 }
@@ -290,7 +296,7 @@ internal class AndroidDownloadDataSource(
                     if (event is InstallEvent.SessionReady && event.installerMode != null) {
                         effectiveMode = event.installerMode
                     }
-                    handleEvent(taskId, record, event)
+                    handleEvent(taskId, record, event, alreadyStaged = alreadyStaged)
                 }
             } finally {
                 if (needsSlot) downloadSlots.release()
@@ -430,10 +436,18 @@ internal class AndroidDownloadDataSource(
         }
     }
 
-    private suspend fun handleEvent(taskId: String, original: InstallTaskRecord, event: InstallEvent) {
+    private suspend fun handleEvent(
+        taskId: String,
+        original: InstallTaskRecord,
+        event: InstallEvent,
+        alreadyStaged: Boolean = false,
+    ) {
         when (event) {
-            InstallEvent.Preparing -> updateRecord(taskId) { it.copy(phase = DownloadPhase.QUEUED) }
+            InstallEvent.Preparing -> if (!alreadyStaged) {
+                updateRecord(taskId) { it.copy(phase = DownloadPhase.QUEUED) }
+            }
             is InstallEvent.Progress -> {
+                if (alreadyStaged) return
                 val percent = if (event.total > 0L) {
                     ((event.completed * 100L) / event.total).coerceIn(0L, 100L).toInt()
                 } else {
