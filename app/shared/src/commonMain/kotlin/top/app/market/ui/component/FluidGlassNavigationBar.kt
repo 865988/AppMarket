@@ -89,7 +89,7 @@ fun FluidGlassNavigationBar(
             ) {
                 val tabCount = tabs.size.coerceAtLeast(1)
                 val slotWidth = maxWidth / tabCount
-                val pillWidth = 56.dp
+                val pillWidth = (slotWidth - 12.dp).coerceIn(48.dp, 88.dp)
                 val pillOffsetX by animateDpAsState(
                     targetValue = slotWidth * safeSelected + (slotWidth - pillWidth) / 2f,
                     animationSpec = spring(
@@ -101,9 +101,10 @@ fun FluidGlassNavigationBar(
 
                 Box(
                     modifier = Modifier
-                        .offset(x = pillOffsetX, y = 8.dp)
+                        .align(Alignment.CenterStart)
+                        .offset(x = pillOffsetX)
                         .width(pillWidth)
-                        .height(32.dp)
+                        .height(52.dp)
                         .clip(RoundedCornerShape(50))
                         .background(pillColor),
                 )
@@ -112,7 +113,7 @@ fun FluidGlassNavigationBar(
                     tabs.forEachIndexed { index, tab ->
                         val selected = index == safeSelected
                         val iconScale by animateFloatAsState(
-                            targetValue = if (selected) 1.12f else 1.0f,
+                            targetValue = if (selected) 1.08f else 1.0f,
                             animationSpec = spring(
                                 dampingRatio = 0.55f,
                                 stiffness = Spring.StiffnessMedium,
@@ -141,7 +142,7 @@ fun FluidGlassNavigationBar(
                             verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
                         ) {
                             Box(
-                                modifier = Modifier.height(32.dp),
+                                modifier = Modifier.height(26.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
@@ -149,7 +150,7 @@ fun FluidGlassNavigationBar(
                                     contentDescription = tab.label,
                                     tint = tint,
                                     modifier = Modifier
-                                        .size(23.dp)
+                                        .size(22.dp)
                                         .graphicsLayer {
                                             scaleX = iconScale
                                             scaleY = iconScale
@@ -159,7 +160,7 @@ fun FluidGlassNavigationBar(
                                     Box(
                                         modifier = Modifier
                                             .align(Alignment.TopEnd)
-                                            .offset(x = 10.dp, y = (-2).dp)
+                                            .offset(x = 10.dp, y = (-3).dp)
                                             .clip(CircleShape)
                                             .background(MaterialTheme.colorScheme.error)
                                             .padding(horizontal = 5.dp, vertical = 1.dp),
