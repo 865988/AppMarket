@@ -13,7 +13,7 @@ pluginManagement {
                 includeGroupAndSubgroups("com.google")
             }
         }
-        mavenCentral()
+        maven("https://maven-central.storage-download.googleapis.com/maven2/")
         gradlePluginPortal()
     }
 }
@@ -28,7 +28,7 @@ dependencyResolutionManagement {
                 includeGroupAndSubgroups("com.google")
             }
         }
-        mavenCentral()
+        maven("https://maven-central.storage-download.googleapis.com/maven2/")
         maven("https://jitpack.io") {
             mavenContent {
                 includeGroupAndSubgroups("com.github")
