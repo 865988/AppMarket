@@ -25,9 +25,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigationevent.NavigationEventInfo
-import androidx.navigationevent.compose.NavigationBackHandler
-import androidx.navigationevent.compose.rememberNavigationEventState
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -105,11 +102,16 @@ internal fun MainPage(
 
     fun homeIndexOf(page: HomePage): Int {
         val target = when (page) {
-            HomePage.TODAY -> MainTab.Today
             HomePage.UPDATES -> MainTab.Updates
             HomePage.SEARCH -> MainTab.Search
+            HomePage.TODAY -> MainTab.Today
+            HomePage.GAMES -> MainTab.Games
+            HomePage.APPS -> MainTab.Apps
+            HomePage.SETTINGS -> MainTab.Settings
         }
-        return tabs.indexOf(target).takeIf { it >= 0 } ?: 0
+        return tabs.indexOf(target).takeIf { it >= 0 }
+            ?: tabs.indexOf(MainTab.Updates).takeIf { it >= 0 }
+            ?: 0
     }
 
     val pagerState = rememberPagerState(
@@ -120,8 +122,6 @@ internal fun MainPage(
     var notificationPermissionRequested by remember { mutableStateOf(false) }
     var searchFocusRequestId by remember { mutableIntStateOf(0) }
     val searchPage = tabs.indexOf(MainTab.Search)
-    val updatesPage = tabs.indexOf(MainTab.Updates)
-    val homeIndex = homeIndexOf(homePage)
 
     val startInitialCheckAfterAppListPermission = {
         val launched = uiPlatform.requestInstalledAppsPermission {
@@ -152,13 +152,6 @@ internal fun MainPage(
         }
         onPendingSearchConsumed()
     }
-
-    val backState = rememberNavigationEventState(NavigationEventInfo.None)
-    NavigationBackHandler(
-        state = backState,
-        isBackEnabled = pagerState.currentPage != homeIndex,
-        onBackCompleted = { scope.launch { pagerState.animateScrollToPage(homeIndex) } },
-    )
 
     val onOpenDetail: (MarketAppInfo) -> Unit = { app ->
         preloadManager.rememberPreview(app)

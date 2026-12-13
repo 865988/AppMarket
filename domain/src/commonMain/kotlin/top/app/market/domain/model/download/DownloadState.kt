@@ -1,4 +1,4 @@
-﻿package top.app.market.domain.model.download
+package top.app.market.domain.model.download
 
 import top.app.market.domain.model.market.AppSource
 

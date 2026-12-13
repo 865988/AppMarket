@@ -176,7 +176,9 @@ internal class AndroidInstallRepositoryImpl(
                 statusIntentFactory.create(request.id, createdSessionId, request.packageName, request.displayName)
             )
             committed = true
-            stagingDownloader.clear(request.id)
+            if (savedPackage != null) {
+                stagingDownloader.clear(request.id)
+            }
             send(InstallEvent.Committed(createdSessionId, savedPackage?.id))
         } finally {
             withContext(NonCancellable) {

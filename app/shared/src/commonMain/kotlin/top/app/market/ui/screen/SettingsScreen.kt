@@ -208,11 +208,21 @@ fun SettingsTab(
         stringResource(Res.string.fdroid_mirror_tuna),
         stringResource(Res.string.fdroid_mirror_official),
     )
-    val homePageOptions = remember(enabledTabs) {
+    val tabOrder by themePreferences.tabOrder.collectAsStateWithLifecycle()
+    val homePageOptions = remember(enabledTabs, tabOrder) {
+        val permanent = setOf("updates", "search", "settings")
+        val byToken = HomePage.entries.associateBy { it.token }
         buildList {
-            add(HomePage.UPDATES)
-            add(HomePage.SEARCH)
-            if ("today" in enabledTabs) add(HomePage.TODAY)
+            tabOrder.forEach { token ->
+                if (token in permanent || token in enabledTabs) {
+                    byToken[token]?.let(::add)
+                }
+            }
+            HomePage.entries.forEach { page ->
+                if (page !in this && (page.token in permanent || page.token in enabledTabs)) {
+                    add(page)
+                }
+            }
         }
     }
     val languageOptions = remember {
@@ -640,9 +650,12 @@ fun SettingsTab(
 
 private val HomePage.labelRes: StringResource
     get() = when (this) {
-        HomePage.TODAY -> Res.string.nav_today
         HomePage.UPDATES -> Res.string.nav_updates
         HomePage.SEARCH -> Res.string.nav_search
+        HomePage.TODAY -> Res.string.nav_today
+        HomePage.GAMES -> Res.string.nav_games
+        HomePage.APPS -> Res.string.nav_apps
+        HomePage.SETTINGS -> Res.string.nav_settings
     }
 
 private data class LanguageOption(

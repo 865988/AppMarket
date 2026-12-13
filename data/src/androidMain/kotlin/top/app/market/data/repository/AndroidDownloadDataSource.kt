@@ -143,33 +143,52 @@ internal class AndroidDownloadDataSource(
         scope.launch {
             restored.await()
             val current = mutableStates.value[packageName] ?: return@launch
-            val savedId = current.savedPackageId ?: return@launch
-            runCatching { enqueueSavedPackage(savedId, current.appId, propagateLaunchFailure = false) }
-                .onFailure { error ->
-                    val message = error.message ?: "Saved package is unavailable"
-                    publishFailureAction(InstallFailureCode.STORAGE, message)
-                    mutableStates.update { states ->
-                        states + (packageName to current.copy(
-                            phase = DownloadPhase.FAILED,
-                            savedPackageId = null,
-                            errorMessage = message,
-                        ))
-                    }
-                    runCatching {
-                        tasks.all()
-                            .filter { it.request.packageName == packageName }
-                            .forEach { record ->
-                                tasks.update(record.id) {
-                                    it.copy(
-                                        phase = DownloadPhase.FAILED,
-                                        errorMessage = message,
-                                    )
+            val savedId = current.savedPackageId
+            if (savedId != null) {
+                runCatching { enqueueSavedPackage(savedId, current.appId, propagateLaunchFailure = false) }
+                    .onFailure { error ->
+                        val message = error.message ?: "Saved package is unavailable"
+                        publishFailureAction(InstallFailureCode.STORAGE, message)
+                        mutableStates.update { states ->
+                            states + (packageName to current.copy(
+                                phase = DownloadPhase.FAILED,
+                                savedPackageId = null,
+                                errorMessage = message,
+                            ))
+                        }
+                        runCatching {
+                            tasks.all()
+                                .filter { it.request.packageName == packageName }
+                                .forEach { record ->
+                                    tasks.update(record.id) {
+                                        it.copy(
+                                            phase = DownloadPhase.FAILED,
+                                            errorMessage = message,
+                                        )
+                                    }
                                 }
-                            }
-                    }.onFailure { persistenceError ->
-                        debugLog("InstallTask") { "Unable to persist saved package failure: $persistenceError" }
+                        }.onFailure { persistenceError ->
+                            debugLog("InstallTask") { "Unable to persist saved package failure: $persistenceError" }
+                        }
                     }
-                }
+                return@launch
+            }
+            val stagedRecord = lifecycleMutex.withLock {
+                val candidate = tasks.all().lastOrNull { record ->
+                    record.request.packageName == packageName &&
+                        record.phase == DownloadPhase.DOWNLOADED &&
+                        staging.hasCompleteArtifacts(record.id, record.request.artifacts)
+                } ?: return@withLock null
+                tasks.update(candidate.id) {
+                    it.copy(
+                        phase = DownloadPhase.QUEUED,
+                        progress = 100,
+                        errorMessage = "",
+                        externalInstallerPackage = null,
+                    )
+                }?.also(::publishState)
+            } ?: return@launch
+            launchTask(stagedRecord)
         }
     }
 
@@ -330,7 +349,7 @@ internal class AndroidDownloadDataSource(
             return
         }
 
-        val hasSavedPackage = record.savedPackageId != null
+        val hasLocal = hasLocalPackage(record)
         val failureMessage = message ?: "Installation failed ($status)"
         val shouldShowFailure = status != PackageInstaller.STATUS_FAILURE_ABORTED
         recordFailure(
@@ -339,8 +358,10 @@ internal class AndroidDownloadDataSource(
             message = failureMessage,
         ) {
             it.copy(
-                phase = if (hasSavedPackage) DownloadPhase.DOWNLOADED else DownloadPhase.FAILED,
-                errorMessage = failureMessage,
+                phase = if (hasLocal) DownloadPhase.DOWNLOADED else DownloadPhase.FAILED,
+                progress = if (hasLocal) 100 else it.progress,
+                externalInstallerPackage = null,
+                errorMessage = if (shouldShowFailure) failureMessage else "",
             )
         }
     }
@@ -398,9 +419,11 @@ internal class AndroidDownloadDataSource(
         val record = tasks.get(taskId) ?: return
         if (record.phase !in PendingResultPhases) return
         debugLog("InstallTask") { "No install result for ${record.request.packageName}, releasing $taskId" }
+        val hasLocal = hasLocalPackage(record)
         updateRecord(taskId) {
             it.copy(
-                phase = if (it.savedPackageId != null) DownloadPhase.DOWNLOADED else DownloadPhase.FAILED,
+                phase = if (hasLocal) DownloadPhase.DOWNLOADED else DownloadPhase.FAILED,
+                progress = if (hasLocal) 100 else it.progress,
                 externalInstallerPackage = null,
                 errorMessage = message,
             )
@@ -464,8 +487,10 @@ internal class AndroidDownloadDataSource(
             }
 
             is InstallEvent.Failed -> recordFailure(taskId, event.code, event.message) {
+                val hasLocal = it.savedPackageId != null || staging.hasCompleteArtifacts(it.id, it.request.artifacts)
                 it.copy(
-                    phase = if (it.savedPackageId != null) DownloadPhase.DOWNLOADED else DownloadPhase.FAILED,
+                    phase = if (hasLocal) DownloadPhase.DOWNLOADED else DownloadPhase.FAILED,
+                    progress = if (hasLocal) 100 else it.progress,
                     externalInstallerPackage = null,
                     errorMessage = event.message,
                 )
@@ -575,9 +600,11 @@ internal class AndroidDownloadDataSource(
         activeJobs[taskId]?.cancel()
         installer.cancel(taskId)
         updateRecord(taskId) { record ->
-            if (record.phase == DownloadPhase.AWAITING_USER_ACTION && record.savedPackageId != null) {
+            val hasLocal = record.savedPackageId != null || staging.hasCompleteArtifacts(record.id, record.request.artifacts)
+            if (record.phase == DownloadPhase.AWAITING_USER_ACTION && hasLocal) {
                 record.copy(
                     phase = DownloadPhase.DOWNLOADED,
+                    progress = 100,
                     externalInstallerPackage = null,
                     errorMessage = "",
                 )
@@ -586,6 +613,10 @@ internal class AndroidDownloadDataSource(
             }
         }
     }
+
+    private suspend fun hasLocalPackage(record: InstallTaskRecord): Boolean =
+        (record.savedPackageId != null && packageStore.get(record.savedPackageId) != null) ||
+            staging.hasCompleteArtifacts(record.id, record.request.artifacts)
 
     private suspend fun restoreTasks() {
         val records = tasks.all()
@@ -621,9 +652,7 @@ internal class AndroidDownloadDataSource(
                 timeOutInstall(record.id, "安装结果未回传，请重试")
                 record = tasks.get(record.id) ?: record
             }
-            if (record.phase == DownloadPhase.DOWNLOADED &&
-                (record.savedPackageId == null || packageStore.get(record.savedPackageId) == null)
-            ) {
+            if (record.phase == DownloadPhase.DOWNLOADED && !hasLocalPackage(record)) {
                 record = tasks.update(record.id) {
                     it.copy(
                         phase = DownloadPhase.FAILED,
@@ -766,7 +795,7 @@ internal class AndroidDownloadDataSource(
             DownloadPhase.INSTALLING,
             DownloadPhase.AWAITING_USER_ACTION,
         )
-        val ResumablePhases = setOf(DownloadPhase.PAUSED, DownloadPhase.FAILED)
+        val ResumablePhases = setOf(DownloadPhase.PAUSED, DownloadPhase.FAILED, DownloadPhase.DOWNLOADED)
         val PendingResultPhases = setOf(DownloadPhase.INSTALLING, DownloadPhase.AWAITING_USER_ACTION)
         val PrivilegedModes = setOf(InstallerMode.ROOT, InstallerMode.SHIZUKU)
         const val PRIVILEGED_CONFIRM_TIMEOUT_MS = 30_000L

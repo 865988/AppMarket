@@ -210,10 +210,7 @@ fun AppActionButton(
     val clickAction: () -> Unit = when (phase) {
         DownloadPhase.QUEUED, DownloadPhase.DOWNLOADING -> onCancel
         DownloadPhase.PAUSED -> onResumeDownload
-        DownloadPhase.DOWNLOADED -> {
-            val savedId = downloadState.savedPackageId
-            if (savedId != null) ({ onInstallDownloaded(savedId) }) else onAction
-        }
+        DownloadPhase.DOWNLOADED -> ({ onInstallDownloaded(downloadState.packageName) })
         DownloadPhase.INSTALLING, DownloadPhase.AWAITING_USER_ACTION -> ({})
         DownloadPhase.FAILED -> onAction
     }

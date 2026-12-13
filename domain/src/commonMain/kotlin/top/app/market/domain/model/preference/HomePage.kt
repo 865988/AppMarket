@@ -1,10 +1,13 @@
 package top.app.market.domain.model.preference
 
-/** The tab opened on launch and returned to by Back. */
+/** The tab opened on launch. */
 enum class HomePage(val token: String) {
-    TODAY("today"),
     UPDATES("updates"),
-    SEARCH("search");
+    SEARCH("search"),
+    TODAY("today"),
+    GAMES("games"),
+    APPS("apps"),
+    SETTINGS("settings");
 
     companion object {
         /** Resolve from a persisted [token]; unknown/null falls back to [UPDATES]. */

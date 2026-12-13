@@ -1,8 +1,10 @@
-﻿package top.app.market.data.install.storage
+package top.app.market.data.install.storage
 
 import android.content.Context
 import top.app.market.data.install.InstallPipelineException
+import top.app.market.domain.model.install.InstallArtifact
 import top.app.market.domain.model.install.InstallFailureCode
+import top.app.market.domain.model.install.InstallSource
 import java.io.File
 
 /** 断点续传暂存区：按任务 id 存放下载中的分片，文件长度即已下载字节数。 */
@@ -28,6 +30,18 @@ internal class ArtifactStagingStore(private val context: Context) {
 
     fun patchFile(taskId: String, index: Int): File =
         File(directory(taskId), "${index}_patch.bin")
+
+    fun hasCompleteArtifacts(taskId: String, artifacts: List<InstallArtifact>): Boolean {
+        val remoteArtifacts = artifacts.withIndex().filter { it.value.source !is InstallSource.Local }
+        if (remoteArtifacts.isEmpty()) return false
+        val dir = File(root, sanitize(taskId))
+        if (!dir.isDirectory) return false
+        return remoteArtifacts.all { (index, artifact) ->
+            val file = File(dir, "${index}_${sanitize(artifact.name)}")
+            if (!file.isFile) return@all false
+            if (artifact.size > 0L) file.length() == artifact.size else file.length() > 0L
+        }
+    }
 
     fun clear(taskId: String) {
         File(root, sanitize(taskId)).deleteRecursively()
