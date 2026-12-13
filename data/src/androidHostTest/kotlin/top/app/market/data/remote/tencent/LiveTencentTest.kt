@@ -1,7 +1,7 @@
 package top.app.market.data.remote.tencent
 
 import kotlinx.coroutines.runBlocking
-import top.app.market.data.platform.createHttpClient
+import top.app.market.data.platform.createAndroidHttpClient
 import top.app.market.domain.model.installed.InstalledPackage
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -11,7 +11,7 @@ class LiveTencentTest {
     @Test
     fun searchesDetailsAndResolvesDownload() = runBlocking {
         if (System.getenv(LIVE_ENV) != "1") return@runBlocking
-        val client = createHttpClient()
+        val client = createAndroidHttpClient()
         try {
             val api = TencentApi(client)
             val page = api.search("微信", 0)

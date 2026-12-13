@@ -1,18 +1,12 @@
-﻿package top.app.market.data.platform
+package top.app.market.data.platform
 
-import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
-import io.ktor.client.engine.cio.CIO
 import io.ktor.client.plugins.HttpRequestRetry
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.cookies.AcceptAllCookiesStorage
 import io.ktor.client.plugins.cookies.HttpCookies
 
-/** API 与图片加载共用的唯一客户端。Android 端另有使用平台 TLS 的 OkHttp 版本。 */
-fun createHttpClient(): HttpClient = HttpClient(CIO) {
-    installSharedHttp()
-}
-
+/** 共享 HTTP 插件配置（Cookie、超时、幂等重试）。 */
 internal fun HttpClientConfig<*>.installSharedHttp() {
     install(HttpCookies) {
         storage = AcceptAllCookiesStorage()

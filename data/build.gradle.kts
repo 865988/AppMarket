@@ -19,9 +19,6 @@ kotlin {
     }
 
     sourceSets {
-        val jvmMain = create("jvmMain") {
-            dependsOn(commonMain.get())
-        }
         commonMain.dependencies {
             implementation(projects.domain)
             implementation(libs.koin.core)
@@ -29,17 +26,13 @@ kotlin {
             implementation(libs.kotlinx.datetime)
             implementation(libs.kotlinx.serialization.json)
             implementation(libs.ktor.client.core)
-            implementation(libs.ktor.client.cio)
         }
-        androidMain {
-            dependsOn(jvmMain)
-            dependencies {
-                implementation(libs.androidx.datastore.preferences)
-                implementation(libs.hiddenapibypass)
-                implementation(libs.rikka.shizuku.api)
-                implementation(libs.rikka.shizuku.provider)
-                implementation(libs.ktor.client.okhttp)
-            }
+        androidMain.dependencies {
+            implementation(libs.androidx.datastore.preferences)
+            implementation(libs.hiddenapibypass)
+            implementation(libs.rikka.shizuku.api)
+            implementation(libs.rikka.shizuku.provider)
+            implementation(libs.ktor.client.okhttp)
         }
         named("androidHostTest").dependencies {
             implementation(kotlin("test-junit"))
