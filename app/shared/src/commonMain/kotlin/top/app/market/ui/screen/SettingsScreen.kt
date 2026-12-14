@@ -12,6 +12,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.ContentPasteSearch
 import androidx.compose.material.icons.rounded.Download
@@ -53,6 +54,7 @@ import top.app.market.resources.Res
 import top.app.market.resources.about
 import top.app.market.resources.about_summary
 import top.app.market.resources.app_detail
+import top.app.market.resources.cancel
 import top.app.market.resources.category_source
 import top.app.market.resources.category_source_summary
 import top.app.market.resources.check_for_updates
@@ -190,6 +192,14 @@ fun SettingsTab(
     val prefetchAppDetails by updatesViewModel.prefetchAppDetails.collectAsStateWithLifecycle()
     val stripAppNameSubtitle by updatesViewModel.stripAppNameSubtitle.collectAsStateWithLifecycle()
     val detectClipboardLinks by updatesViewModel.detectClipboardLinks.collectAsStateWithLifecycle()
+    val uiPlatform = koinInject<top.app.market.platform.UiPlatform>()
+    val topToast = top.app.market.ui.component.LocalTopToast.current
+    var cacheSizeBytes by remember { mutableStateOf<Long?>(null) }
+    var clearingCache by remember { mutableStateOf(false) }
+    var showClearCacheDialog by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        cacheSizeBytes = uiPlatform.calculateCacheSizeBytes()
+    }
 
     val listState = rememberLazyListState()
     val selectedSource = AppSource.entries.firstOrNull { it in searchSources } ?: AppSource.Default.first()
@@ -548,6 +558,29 @@ fun SettingsTab(
                     )
                     GlassDivider()
                     GlassPreferenceRow(
+                        title = "清理缓存",
+                        summary = when {
+                            clearingCache -> "正在清理缓存…"
+                            cacheSizeBytes == null -> "正在计算缓存大小…"
+                            else -> "图片缓存与临时安装包 · 当前占用 ${top.app.market.ui.util.formatSize(cacheSizeBytes ?: 0L)}"
+                        },
+                        icon = Icons.Rounded.CleaningServices,
+                        trailing = if (clearingCache) {
+                            {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                        onClick = {
+                            if (!clearingCache) showClearCacheDialog = true
+                        },
+                    )
+                    GlassDivider()
+                    GlassPreferenceRow(
                         title = stringResource(Res.string.check_for_updates),
                         summary = if (isCheckingAppUpdate) {
                             stringResource(Res.string.checking_for_updates)
@@ -584,6 +617,34 @@ fun SettingsTab(
                 }
             }
         }
+    }
+
+    if (showClearCacheDialog) {
+        top.app.market.ui.component.GlassConfirmDialog(
+            visible = true,
+            title = "清理缓存",
+            text = "将清除图片缓存与未安装的临时安装包（当前占用 ${top.app.market.ui.util.formatSize(cacheSizeBytes ?: 0L)}），不影响已保存的设置与已下载到 Download 的安装包。",
+            confirmText = "清理",
+            dismissText = stringResource(Res.string.cancel),
+            onConfirm = {
+                showClearCacheDialog = false
+                if (!clearingCache) {
+                    clearingCache = true
+                    coroutineScope.launch {
+                        val freed = uiPlatform.clearAppCache()
+                        cacheSizeBytes = uiPlatform.calculateCacheSizeBytes()
+                        clearingCache = false
+                        val msg = if (freed > 0L) {
+                            "已清理缓存，释放 ${top.app.market.ui.util.formatSize(freed)}"
+                        } else {
+                            "当前没有可清理的缓存"
+                        }
+                        topToast?.show(msg) ?: uiPlatform.showToast(msg)
+                    }
+                }
+            },
+            onDismiss = { showClearCacheDialog = false },
+        )
     }
 
     GlassOptionSheet(

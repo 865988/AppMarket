@@ -168,6 +168,7 @@ fun UpdatesTab(
 
                     UpdatesContent.Empty -> MarketEmptyState(
                         title = stringResource(Res.string.no_updates),
+                        subtitle = formatLastCheckedLabel(state.lastCheckedAtMs)?.let { "上次检查：$it" },
                         modifier = Modifier
                             .fillMaxSize()
                             .verticalScroll(rememberScrollState())
@@ -176,6 +177,7 @@ fun UpdatesTab(
 
                     UpdatesContent.Cards -> UpdatesCardList(
                         updates = state.updates,
+                        lastCheckedAtMs = state.lastCheckedAtMs,
                         downloadStates = downloadStates,
                         listState = listState,
                         contentPadding = PaddingValues(
@@ -221,9 +223,24 @@ fun UpdatesTab(
 
 private enum class UpdatesContent { Loading, PermissionRequired, Error, Empty, Cards }
 
+private fun formatLastCheckedLabel(lastCheckedAtMs: Long): String? {
+    if (lastCheckedAtMs <= 0L) return null
+    val elapsedMs = (kotlin.time.Clock.System.now().toEpochMilliseconds() - lastCheckedAtMs).coerceAtLeast(0L)
+    val minutes = elapsedMs / 60_000L
+    return when {
+        minutes < 1L -> "刚刚"
+        minutes < 60L -> "${minutes} 分钟前"
+        else -> {
+            val hours = minutes / 60L
+            if (hours < 24L) "${hours} 小时前" else "${hours / 24L} 天前"
+        }
+    }
+}
+
 @Composable
 private fun UpdatesCardList(
     updates: List<MarketAppInfo>,
+    lastCheckedAtMs: Long,
     downloadStates: State<Map<String, DownloadState>>,
     listState: LazyListState,
     contentPadding: PaddingValues,
@@ -237,6 +254,12 @@ private fun UpdatesCardList(
     val updateActionText = stringResource(Res.string.update)
     val totalUpdateSize = remember(updates) {
         updates.sumOf { app -> app.deltaSize.takeIf { it > 0 } ?: app.apkSize }
+    }
+    val checkedLabel = formatLastCheckedLabel(lastCheckedAtMs)
+    val summarySubtitle = if (checkedLabel != null) {
+        "${formatSize(totalUpdateSize)} · ${checkedLabel}检查"
+    } else {
+        formatSize(totalUpdateSize)
     }
 
     LazyColumn(
@@ -265,7 +288,7 @@ private fun UpdatesCardList(
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            text = formatSize(totalUpdateSize),
+                            text = summarySubtitle,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodySmall,
                         )

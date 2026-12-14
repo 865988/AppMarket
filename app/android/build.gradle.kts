@@ -56,8 +56,8 @@ android {
         versionName = resolveVersionName()
 
         ndk {
-            //noinspection ChromeOsAbiSupport
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            // Android 16+ 均为 64 位设备，仅保留 arm64-v8a 精简包体积
+            abiFilters += "arm64-v8a"
         }
     }
 

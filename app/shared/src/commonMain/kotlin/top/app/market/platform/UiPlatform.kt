@@ -21,4 +21,10 @@ interface UiPlatform {
 
     /** 读取剪贴板文本；剪贴板自上次读取后没有变化时返回 null，避免重复读取（Android 每次读取会提示用户）。 */
     suspend fun readNewClipboardText(): String? = null
+
+    /** 计算应用缓存与未安装暂存安装包的总占用字节数。 */
+    suspend fun calculateCacheSizeBytes(): Long = 0L
+
+    /** 清理应用缓存与未安装暂存安装包，返回释放的字节数。 */
+    suspend fun clearAppCache(): Long = 0L
 }

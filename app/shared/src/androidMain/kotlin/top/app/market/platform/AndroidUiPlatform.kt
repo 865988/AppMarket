@@ -180,6 +180,40 @@ class AndroidUiPlatform(
         }
     }
 
+    override suspend fun calculateCacheSizeBytes(): Long = withContext(Dispatchers.IO) {
+        cacheTargets().sumOf(::directorySizeBytes)
+    }
+
+    override suspend fun clearAppCache(): Long = withContext(Dispatchers.IO) {
+        var freed = 0L
+        cacheTargets().forEach { dir ->
+            if (!dir.exists()) return@forEach
+            val before = directorySizeBytes(dir)
+            dir.listFiles()?.forEach { child ->
+                try {
+                    child.deleteRecursively()
+                } catch (_: Throwable) {
+                }
+            }
+            val after = directorySizeBytes(dir)
+            freed += (before - after).coerceAtLeast(0L)
+        }
+        freed
+    }
+
+    private fun cacheTargets(): List<java.io.File> = buildList {
+        add(context.cacheDir)
+        context.externalCacheDir?.let(::add)
+        add(java.io.File(context.filesDir, "download_staging"))
+    }
+
+    private fun directorySizeBytes(dir: java.io.File): Long {
+        if (!dir.exists()) return 0L
+        return runCatching {
+            dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+        }.getOrDefault(0L)
+    }
+
     private fun queryIntentActivities(intent: Intent): List<ResolveInfo> =
         context.packageManager.queryIntentActivities(
             intent,

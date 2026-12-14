@@ -41,6 +41,7 @@ data class UpdatesUiState(
     val removeSearchAds: Boolean = true,
     val filterQuickGames: Boolean = true,
     val filterReservationApps: Boolean = true,
+    val lastCheckedAtMs: Long = 0L,
     val updates: List<MarketAppInfo> = emptyList(),
 )
 
@@ -50,6 +51,7 @@ private data class RawUpdates(
     val refreshing: Boolean = false,
     val checkFailed: Boolean = false,
     val appListPermissionRequired: Boolean = false,
+    val lastCheckedAtMs: Long = 0L,
     val all: List<MarketAppInfo> = emptyList(),
 )
 
@@ -206,13 +208,15 @@ class UpdatesViewModel(
                     }
                 }
                 val finalUpdates = latestLiveUpdates ?: _raw.value.all
-                lastCheckedAtMs = Clock.System.now().toEpochMilliseconds()
+                val checkedAt = Clock.System.now().toEpochMilliseconds()
+                lastCheckedAtMs = checkedAt
                 _raw.update {
                     it.copy(
                         loading = false,
                         refreshing = false,
                         checkFailed = false,
                         appListPermissionRequired = false,
+                        lastCheckedAtMs = checkedAt,
                         all = finalUpdates,
                     )
                 }
@@ -303,6 +307,7 @@ class UpdatesViewModel(
                 permanent.any { it.packageName == app.packageName } ||
                         once.any { it.packageName == app.packageName && it.versionCode == app.versionCode }
             }
+            .sortedBy { it.isSystemApp }
         return UpdatesUiState(
             loading = raw.loading,
             refreshing = raw.refreshing,
@@ -312,6 +317,7 @@ class UpdatesViewModel(
             removeSearchAds = removeAds,
             filterQuickGames = filterGames,
             filterReservationApps = filterReservations,
+            lastCheckedAtMs = raw.lastCheckedAtMs,
             updates = visible,
         )
     }
