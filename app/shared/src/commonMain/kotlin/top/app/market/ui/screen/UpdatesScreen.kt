@@ -12,8 +12,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -68,6 +72,7 @@ import top.app.market.ui.navigation.AppDetailPreloadManager
 import top.app.market.ui.util.formatSize
 import top.app.market.viewmodel.UpdatesViewModel
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun UpdatesTab(
     viewModel: UpdatesViewModel,
@@ -85,6 +90,12 @@ fun UpdatesTab(
     val listState = rememberLazyListState()
     var packageNameDialogApp by remember { mutableStateOf<MarketAppInfo?>(null) }
     val noOtherStoreText = stringResource(Res.string.no_other_app_store)
+
+    LaunchedEffect(isCurrentPage) {
+        if (isCurrentPage) {
+            viewModel.refresh(force = false)
+        }
+    }
 
     val updatesByKey = remember(state.updates) { state.updates.associate { it.packageName as Any to it } }
     LaunchedEffect(isCurrentPage, listState, updatesByKey) {
@@ -107,75 +118,84 @@ fun UpdatesTab(
     ) { innerPadding ->
         val content = when {
             state.updates.isNotEmpty() -> UpdatesContent.Cards
-            state.loading -> UpdatesContent.Loading
+            state.loading && !state.refreshing -> UpdatesContent.Loading
             state.appListPermissionRequired -> UpdatesContent.PermissionRequired
             state.checkFailed -> UpdatesContent.Error
             else -> UpdatesContent.Empty
         }
 
-        Crossfade(
-            targetState = content,
+        PullToRefreshBox(
+            isRefreshing = state.refreshing,
+            onRefresh = { viewModel.refresh(force = true) },
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = innerPadding.calculateTopPadding()),
-            label = "updates",
-        ) { target ->
-            val emptyPadding = PaddingValues(
-                top = PageVerticalPadding,
-                bottom = innerPadding.calculateBottomPadding() + PageVerticalPadding,
-            )
-            when (target) {
-                UpdatesContent.Loading -> LoadingBox(
-                    Modifier
-                        .fillMaxSize()
-                        .padding(emptyPadding),
+        ) {
+            Crossfade(
+                targetState = content,
+                modifier = Modifier.fillMaxSize(),
+                label = "updates",
+            ) { target ->
+                val emptyPadding = PaddingValues(
+                    top = PageVerticalPadding,
+                    bottom = innerPadding.calculateBottomPadding() + PageVerticalPadding,
                 )
+                when (target) {
+                    UpdatesContent.Loading -> LoadingBox(
+                        Modifier
+                            .fillMaxSize()
+                            .padding(emptyPadding),
+                    )
 
-                UpdatesContent.PermissionRequired -> MarketEmptyState(
-                    title = stringResource(Res.string.app_list_permission_required),
-                    subtitle = stringResource(Res.string.app_list_permission_refresh_hint),
-                    actionText = stringResource(Res.string.go_to_settings),
-                    onAction = onRequestAppListPermission,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(emptyPadding),
-                )
+                    UpdatesContent.PermissionRequired -> MarketEmptyState(
+                        title = stringResource(Res.string.app_list_permission_required),
+                        subtitle = stringResource(Res.string.app_list_permission_refresh_hint),
+                        actionText = stringResource(Res.string.go_to_settings),
+                        onAction = onRequestAppListPermission,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(emptyPadding),
+                    )
 
-                UpdatesContent.Error -> MarketEmptyState(
-                    title = stringResource(Res.string.update_check_failed),
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(emptyPadding),
-                )
+                    UpdatesContent.Error -> MarketEmptyState(
+                        title = stringResource(Res.string.update_check_failed),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(emptyPadding),
+                    )
 
-                UpdatesContent.Empty -> MarketEmptyState(
-                    title = stringResource(Res.string.no_updates),
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(emptyPadding),
-                )
+                    UpdatesContent.Empty -> MarketEmptyState(
+                        title = stringResource(Res.string.no_updates),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(emptyPadding),
+                    )
 
-                UpdatesContent.Cards -> UpdatesCardList(
-                    updates = state.updates,
-                    downloadStates = downloadStates,
-                    listState = listState,
-                    contentPadding = PaddingValues(
-                        start = PageHorizontalPadding,
-                        end = PageHorizontalPadding,
-                        top = PageVerticalPadding,
-                        bottom = innerPadding.calculateBottomPadding() + PageVerticalPadding,
-                    ),
-                    viewModel = viewModel,
-                    onOpenDetail = onOpenDetail,
-                    onLaunchApp = { app -> packageRepository.openApp(app.packageName) },
-                    onUninstallApp = { app -> uiPlatform.uninstallApp(app.packageName) },
-                    onViewPackageName = { app -> packageNameDialogApp = app },
-                    onOpenInOtherMarket = { app ->
-                        if (!uiPlatform.openInOtherAppStore(app.packageName)) {
-                            topToast?.show(noOtherStoreText) ?: uiPlatform.showToast(noOtherStoreText)
-                        }
-                    },
-                )
+                    UpdatesContent.Cards -> UpdatesCardList(
+                        updates = state.updates,
+                        downloadStates = downloadStates,
+                        listState = listState,
+                        contentPadding = PaddingValues(
+                            start = PageHorizontalPadding,
+                            end = PageHorizontalPadding,
+                            top = PageVerticalPadding,
+                            bottom = innerPadding.calculateBottomPadding() + PageVerticalPadding,
+                        ),
+                        viewModel = viewModel,
+                        onOpenDetail = onOpenDetail,
+                        onLaunchApp = { app -> packageRepository.openApp(app.packageName) },
+                        onUninstallApp = { app -> uiPlatform.uninstallApp(app.packageName) },
+                        onViewPackageName = { app -> packageNameDialogApp = app },
+                        onOpenInOtherMarket = { app ->
+                            if (!uiPlatform.openInOtherAppStore(app.packageName)) {
+                                topToast?.show(noOtherStoreText) ?: uiPlatform.showToast(noOtherStoreText)
+                            }
+                        },
+                    )
+                }
             }
         }
 

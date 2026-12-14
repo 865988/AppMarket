@@ -29,10 +29,12 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.getString
+import kotlin.time.Clock
 
 @Immutable
 data class UpdatesUiState(
     val loading: Boolean = false,
+    val refreshing: Boolean = false,
     val checkFailed: Boolean = false,
     val appListPermissionRequired: Boolean = false,
     val showSystemUpdates: Boolean = true,
@@ -45,6 +47,7 @@ data class UpdatesUiState(
 /** Raw (unfiltered) update-check result. The visible [UpdatesUiState] is derived from this + prefs. */
 private data class RawUpdates(
     val loading: Boolean = false,
+    val refreshing: Boolean = false,
     val checkFailed: Boolean = false,
     val appListPermissionRequired: Boolean = false,
     val all: List<MarketAppInfo> = emptyList(),
@@ -99,6 +102,7 @@ class UpdatesViewModel(
 
     private val pendingDownloads = mutableSetOf<String>()
     private var initialCheckStarted = false
+    private var lastCheckedAtMs = 0L
     private var checkJob: kotlinx.coroutines.Job? = null
 
     init {
@@ -135,7 +139,7 @@ class UpdatesViewModel(
                 activeSource = nextSource
                 // Source-owned IDs, refs and delta metadata cannot survive a source switch.
                 _raw.value = RawUpdates(loading = initialCheckStarted)
-                if (initialCheckStarted) runCheck()
+                if (initialCheckStarted) runCheck(manual = false)
             }
         }
     }
@@ -160,13 +164,33 @@ class UpdatesViewModel(
     fun startInitialCheck() {
         if (initialCheckStarted) return
         initialCheckStarted = true
-        runCheck()
+        runCheck(manual = false)
     }
 
-    private fun runCheck() {
+    /**
+     * 重新检查应用更新：
+     * - [force] 为 true（下拉刷新、授权返回）时立即重查；
+     * - [force] 为 false（切回更新页、从后台回到前台）时，距上次成功检查超过 5 分钟才静默重查。
+     */
+    fun refresh(force: Boolean = true) {
+        if (!force) {
+            if (!initialCheckStarted || _raw.value.loading) return
+            val elapsed = Clock.System.now().toEpochMilliseconds() - lastCheckedAtMs
+            if (lastCheckedAtMs > 0L && elapsed < AUTO_REFRESH_INTERVAL_MS) return
+        }
+        initialCheckStarted = true
+        runCheck(manual = force)
+    }
+
+    private fun runCheck(manual: Boolean) {
         checkJob?.cancel()
         _raw.update {
-            it.copy(loading = true, checkFailed = false, appListPermissionRequired = false)
+            it.copy(
+                loading = true,
+                refreshing = manual,
+                checkFailed = false,
+                appListPermissionRequired = false,
+            )
         }
         checkJob = viewModelScope.launch {
             try {
@@ -182,9 +206,11 @@ class UpdatesViewModel(
                     }
                 }
                 val finalUpdates = latestLiveUpdates ?: _raw.value.all
+                lastCheckedAtMs = Clock.System.now().toEpochMilliseconds()
                 _raw.update {
                     it.copy(
                         loading = false,
+                        refreshing = false,
                         checkFailed = false,
                         appListPermissionRequired = false,
                         all = finalUpdates,
@@ -193,11 +219,25 @@ class UpdatesViewModel(
                 // The persisted cache predates source-aware rows and is Xiaomi-only.
                 if (selectedSource == AppSource.XIAOMI) prefs.saveCachedUpdates(finalUpdates)
             } catch (_: InstalledPackagesUnavailableException) {
-                _raw.update { it.copy(loading = false, checkFailed = false, appListPermissionRequired = true) }
+                _raw.update {
+                    it.copy(
+                        loading = false,
+                        refreshing = false,
+                        checkFailed = false,
+                        appListPermissionRequired = true,
+                    )
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Throwable) {
-                _raw.update { it.copy(loading = false, checkFailed = true, appListPermissionRequired = false) }
+                _raw.update {
+                    it.copy(
+                        loading = false,
+                        refreshing = false,
+                        checkFailed = true,
+                        appListPermissionRequired = false,
+                    )
+                }
             }
         }
     }
@@ -265,6 +305,7 @@ class UpdatesViewModel(
             }
         return UpdatesUiState(
             loading = raw.loading,
+            refreshing = raw.refreshing,
             checkFailed = raw.checkFailed,
             appListPermissionRequired = raw.appListPermissionRequired,
             showSystemUpdates = showSystem,
@@ -273,6 +314,10 @@ class UpdatesViewModel(
             filterReservationApps = filterReservations,
             updates = visible,
         )
+    }
+
+    private companion object {
+        const val AUTO_REFRESH_INTERVAL_MS = 5 * 60 * 1000L
     }
 }
 

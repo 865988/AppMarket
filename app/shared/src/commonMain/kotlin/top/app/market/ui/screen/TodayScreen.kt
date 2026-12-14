@@ -26,6 +26,8 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -76,6 +78,7 @@ import kotlin.math.ceil
 
 private val TodayGridMinCellWidth = 320.dp
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun TodayTab(
     viewModel: TodayViewModel,
@@ -109,55 +112,64 @@ fun TodayTab(
         bottomPadding = bottomPadding,
     ) { innerPadding ->
         val initialLoading = state.feedLoading && state.feed.items.isEmpty()
-        Crossfade(
-            targetState = initialLoading,
-            modifier = Modifier.fillMaxSize(),
-            label = "today",
-        ) { loading ->
-            if (loading) {
-                LoadingBox(
-                    Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding),
-                )
-                return@Crossfade
-            }
-            if (state.feed.items.isEmpty() && state.feedError.isNotBlank()) {
-                MarketEmptyState(
-                    title = state.feedError,
-                    actionText = stringResource(Res.string.retry),
-                    onAction = viewModel::retryFeed,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding),
-                )
-                return@Crossfade
-            }
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(TodayGridMinCellWidth),
-                state = listState,
+        val isRefreshing = state.feedLoading && state.feed.items.isNotEmpty()
+        androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = viewModel::refreshFeed,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(top = innerPadding.calculateTopPadding()),
+        ) {
+            Crossfade(
+                targetState = initialLoading,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = PageHorizontalPadding,
-                    end = PageHorizontalPadding,
-                    top = innerPadding.calculateTopPadding() + PageVerticalPadding,
-                    bottom = innerPadding.calculateBottomPadding() + PageVerticalPadding,
-                ),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                items(
-                    items = state.feed.items,
-                    key = { "feed-${it.rId.ifBlank { it.articleLink }}" },
-                ) { item ->
-                    FeaturedArticleCard(
-                        item = item,
-                        fullCoverOverlay = state.source.capabilities.todayFullCoverOverlay,
-                        modifier = Modifier.animateItem(placementSpec = null),
-                        onClick = { openArticleOrApp(item, onOpenArticle, onOpenApp) },
+                label = "today",
+            ) { loading ->
+                if (loading) {
+                    LoadingBox(
+                        Modifier
+                            .fillMaxSize()
+                            .padding(bottom = innerPadding.calculateBottomPadding()),
                     )
+                    return@Crossfade
                 }
-                if (state.feedLoading || state.feedLoadingMore) {
+                if (state.feed.items.isEmpty() && state.feedError.isNotBlank()) {
+                    MarketEmptyState(
+                        title = state.feedError,
+                        actionText = stringResource(Res.string.retry),
+                        onAction = viewModel::retryFeed,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(androidx.compose.foundation.rememberScrollState())
+                            .padding(bottom = innerPadding.calculateBottomPadding()),
+                    )
+                    return@Crossfade
+                }
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(TodayGridMinCellWidth),
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = PageHorizontalPadding,
+                        end = PageHorizontalPadding,
+                        top = PageVerticalPadding,
+                        bottom = innerPadding.calculateBottomPadding() + PageVerticalPadding,
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    items(
+                        items = state.feed.items,
+                        key = { "feed-${it.rId.ifBlank { it.articleLink }}" },
+                    ) { item ->
+                        FeaturedArticleCard(
+                            item = item,
+                            fullCoverOverlay = state.source.capabilities.todayFullCoverOverlay,
+                            modifier = Modifier.animateItem(placementSpec = null),
+                            onClick = { openArticleOrApp(item, onOpenArticle, onOpenApp) },
+                        )
+                    }
+                    if (state.feedLoading || state.feedLoadingMore) {
                     item(
                         key = "feed-loading",
                         span = { GridItemSpan(maxLineSpan) },
@@ -199,6 +211,7 @@ fun TodayTab(
             }
         }
     }
+}
 }
 
 private fun openArticleOrApp(

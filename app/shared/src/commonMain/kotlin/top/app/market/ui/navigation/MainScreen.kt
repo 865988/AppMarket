@@ -130,6 +130,18 @@ internal fun MainPage(
         if (!launched) updatesViewModel.startInitialCheck()
     }
 
+    val recheckAfterAppListPermission = {
+        val launched = uiPlatform.requestInstalledAppsPermission {
+            updatesViewModel.refresh(force = true)
+        }
+        if (!launched) updatesViewModel.refresh(force = true)
+    }
+
+    androidx.lifecycle.compose.LifecycleResumeEffect(updatesViewModel) {
+        updatesViewModel.refresh(force = false)
+        onPauseOrDispose {}
+    }
+
     LaunchedEffect(Unit) {
         if (!notificationPermissionRequested) {
             notificationPermissionRequested = true
@@ -229,7 +241,7 @@ internal fun MainPage(
                         viewModel = updatesViewModel,
                         bottomPadding = bottomPadding,
                         onOpenDetail = onOpenDetail,
-                        onRequestAppListPermission = startInitialCheckAfterAppListPermission,
+                        onRequestAppListPermission = recheckAfterAppListPermission,
                         isCurrentPage = pagerState.currentPage == page,
                     )
 
