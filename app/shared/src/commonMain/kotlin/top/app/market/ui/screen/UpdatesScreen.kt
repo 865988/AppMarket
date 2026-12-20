@@ -67,6 +67,7 @@ import top.app.market.ui.component.MainTabScaffold
 import top.app.market.ui.component.MarketEmptyState
 import top.app.market.ui.component.PageHorizontalPadding
 import top.app.market.ui.component.PageVerticalPadding
+import top.app.market.ui.component.rememberPlayUpdateGuard
 import top.app.market.ui.model.AppActionKind
 import top.app.market.ui.navigation.AppDetailPreloadManager
 import top.app.market.ui.util.formatSize
@@ -252,6 +253,7 @@ private fun UpdatesCardList(
     onOpenInOtherMarket: (MarketAppInfo) -> Unit,
 ) {
     val updateActionText = stringResource(Res.string.update)
+    val guardUpdate = rememberPlayUpdateGuard()
     val totalUpdateSize = remember(updates) {
         updates.sumOf { app -> app.deltaSize.takeIf { it > 0 } ?: app.apkSize }
     }
@@ -312,7 +314,7 @@ private fun UpdatesCardList(
                 actionKind = AppActionKind.UPDATE,
                 downloadState = downloadState,
                 onOpenDetail = { onOpenDetail(app) },
-                onAction = { viewModel.download(app) },
+                onAction = { guardUpdate(app, AppActionKind.UPDATE) { viewModel.download(app) } },
                 onResumeDownload = { viewModel.download(app) },
                 onInstallDownloaded = viewModel::installDownloaded,
                 onCancel = { viewModel.cancelDownload(packageName) },

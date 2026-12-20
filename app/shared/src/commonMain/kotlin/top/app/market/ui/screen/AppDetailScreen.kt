@@ -181,6 +181,7 @@ import top.app.market.ui.component.PageHorizontalPadding
 import top.app.market.ui.component.PageVerticalPadding
 import top.app.market.ui.component.RelatedAppsCard
 import top.app.market.ui.component.SmallTagBadge
+import top.app.market.ui.component.rememberPlayUpdateGuard
 import top.app.market.ui.model.AppActionKind
 import top.app.market.ui.model.actionKind
 import top.app.market.ui.util.animatedRect
@@ -449,6 +450,7 @@ private fun AppDetailContent(
     val sheetPromotion = current.promotions.getOrNull(promotionSheetIndex)
 
     val listState = rememberLazyListState()
+    val guardUpdate = rememberPlayUpdateGuard()
 
     LazyColumn(
         state = listState,
@@ -481,7 +483,10 @@ private fun AppDetailContent(
                 onAction = {
                     when (actionKind) {
                         AppActionKind.OPEN -> viewModel.openApp(current.app)
-                        AppActionKind.INSTALL, AppActionKind.UPDATE -> viewModel.install(current.app)
+                        AppActionKind.INSTALL -> viewModel.install(current.app)
+                        AppActionKind.UPDATE -> guardUpdate(current.app, AppActionKind.UPDATE) {
+                            viewModel.install(current.app)
+                        }
                         AppActionKind.RESERVE -> Unit
                     }
                 },

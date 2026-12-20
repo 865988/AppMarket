@@ -72,6 +72,7 @@ import top.app.market.ui.component.MainTabScaffold
 import top.app.market.ui.component.MarketEmptyState
 import top.app.market.ui.component.PageHorizontalPadding
 import top.app.market.ui.component.PageVerticalPadding
+import top.app.market.ui.component.rememberPlayUpdateGuard
 import top.app.market.ui.model.AppActionKind
 import top.app.market.ui.navigation.AppDetailPreloadManager
 import top.app.market.ui.util.installActionText
@@ -245,6 +246,7 @@ private fun SearchResultsList(
     val openText = stringResource(Res.string.open)
     val reserveText = stringResource(Res.string.reserve)
     val noResults = stringResource(Res.string.no_results)
+    val guardUpdate = rememberPlayUpdateGuard()
 
     LazyColumn(
         state = listState,
@@ -343,7 +345,7 @@ private fun SearchResultsList(
                 actionKind = item.actionKind,
                 downloadState = downloadState,
                 onOpenDetail = { onOpenDetail(app) },
-                onAction = { viewModel.onAction(item) },
+                onAction = { guardUpdate(app, item.actionKind) { viewModel.onAction(item) } },
                 onResumeDownload = { viewModel.download(app, item.actionKind == AppActionKind.UPDATE) },
                 onInstallDownloaded = viewModel::installDownloaded,
                 onCancel = { viewModel.cancelDownload(packageName) },

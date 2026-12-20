@@ -159,6 +159,7 @@ fun CategoryTab(
                         .padding(bottom = innerPadding.calculateBottomPadding()),
                 )
             } else {
+                val guardUpdate = top.app.market.ui.component.rememberPlayUpdateGuard()
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
@@ -250,7 +251,7 @@ fun CategoryTab(
                                 actionKind = item.actionKind,
                                 downloadState = downloadState,
                                 onOpenDetail = { onOpenDetail(app) },
-                                onAction = { viewModel.onAction(item) },
+                                onAction = { guardUpdate(app, item.actionKind) { viewModel.onAction(item) } },
                                 onResumeDownload = { viewModel.download(app, item.actionKind == AppActionKind.UPDATE) },
                                 onInstallDownloaded = viewModel::installDownloaded,
                                 onCancel = { viewModel.cancelDownload(packageName) },

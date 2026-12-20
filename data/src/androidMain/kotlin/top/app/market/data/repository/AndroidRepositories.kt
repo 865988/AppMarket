@@ -49,6 +49,14 @@ class PackageRepositoryImpl(private val context: Context) : PackageRepository, P
     override suspend fun freshInstalledVersionCode(packageName: String): Long? =
         withContext(Dispatchers.IO) { packageInfo(packageName)?.longVersionCode }
 
+    override suspend fun installerPackageName(packageName: String): String? =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val info = context.packageManager.getInstallSourceInfo(packageName)
+                info.installingPackageName ?: info.initiatingPackageName
+            }.getOrNull()
+        }
+
     @Synchronized
     private fun installedVersionMap(): Map<String, Long> {
         val fresh = SystemClock.elapsedRealtime() - versionCacheAt < VERSION_CACHE_TTL_MS
