@@ -4,6 +4,7 @@ import android.content.pm.PackageInstaller
 import top.app.market.data.download.PlatformDownloadDataSource
 import top.app.market.data.install.DeltaFallbackBus
 import top.app.market.data.install.RemotePackageDownloader
+import top.app.market.data.install.platform.InstallConfirmationLauncher
 import top.app.market.data.install.platform.InstallResultHandler
 import top.app.market.data.install.platform.InstallTaskLauncher
 import top.app.market.data.install.platform.InstallTaskProcessor
@@ -64,6 +65,7 @@ internal class AndroidDownloadDataSource(
     private val preferences: InstallerPreferencesRepository,
     private val packages: PackageRepository,
     private val launcher: InstallTaskLauncher,
+    private val confirmationLauncher: InstallConfirmationLauncher,
     private val packageChanges: PackageChangeHandler,
     private val deltaFallbackBus: DeltaFallbackBus,
     private val scope: CoroutineScope,
@@ -143,6 +145,14 @@ internal class AndroidDownloadDataSource(
         scope.launch {
             restored.await()
             val current = mutableStates.value[packageName] ?: return@launch
+            if (current.phase == DownloadPhase.AWAITING_USER_ACTION) {
+                val awaitingRecord = tasks.all().lastOrNull {
+                    it.request.packageName == packageName && it.phase == DownloadPhase.AWAITING_USER_ACTION
+                }
+                if (confirmationLauncher.launch(packageName, awaitingRecord?.sessionId)) {
+                    return@launch
+                }
+            }
             val savedId = current.savedPackageId
             if (savedId != null) {
                 runCatching { enqueueSavedPackage(savedId, current.appId, propagateLaunchFailure = false) }
@@ -176,13 +186,27 @@ internal class AndroidDownloadDataSource(
             val stagedRecord = lifecycleMutex.withLock {
                 val candidate = tasks.all().lastOrNull { record ->
                     record.request.packageName == packageName &&
-                        record.phase == DownloadPhase.DOWNLOADED &&
+                        record.phase in setOf(DownloadPhase.DOWNLOADED, DownloadPhase.AWAITING_USER_ACTION) &&
                         staging.hasCompleteArtifacts(record.id, record.request.artifacts)
-                } ?: return@withLock null
+                }
+                if (candidate == null) {
+                    if (current.phase == DownloadPhase.AWAITING_USER_ACTION) {
+                        // 原安装会话已失效且无本地暂存包，清理卡死状态让用户可重新下载安装
+                        tasks.all()
+                            .filter { it.request.packageName == packageName && it.phase == DownloadPhase.AWAITING_USER_ACTION }
+                            .forEach { stale ->
+                                tasks.remove(stale.id)
+                                staging.clear(stale.id)
+                                removePublishedState(stale)
+                            }
+                    }
+                    return@withLock null
+                }
                 tasks.update(candidate.id) {
                     it.copy(
                         phase = DownloadPhase.INSTALLING,
                         progress = 100,
+                        sessionId = null,
                         errorMessage = "",
                         externalInstallerPackage = null,
                     )

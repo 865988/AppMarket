@@ -31,6 +31,7 @@ internal class InstallNotificationCoordinator(
     private val preferences: InstallerPreferencesRepository,
     private val firewall: XmsfFirewallGate,
     private val icons: NotificationIconLoader,
+    private val confirmations: PendingInstallConfirmationStore,
 ) {
     private data class TrackedTask(val displayName: String, val phase: DownloadPhase, val icon: String)
 
@@ -45,7 +46,6 @@ internal class InstallNotificationCoordinator(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val tracked = HashMap<String, TrackedTask>()
-    private val confirmIntents = ConcurrentHashMap<String, Intent>()
     private val userAborted = ConcurrentHashMap.newKeySet<String>()
 
     @Volatile
@@ -101,7 +101,7 @@ internal class InstallNotificationCoordinator(
     }
 
     suspend fun handleUserConfirmation(packageName: String, displayName: String, confirmIntent: Intent?): Boolean {
-        confirmIntent?.let { confirmIntents[packageName] = it }
+        confirmIntent?.let { confirmations.put(packageName, it) }
         val autoLaunch = runCatching { preferences.autoLaunchConfirmUi() }.getOrDefault(true)
         if (autoLaunch && confirmIntent != null && appInForeground()) {
             val launched = runCatching {
@@ -143,6 +143,7 @@ internal class InstallNotificationCoordinator(
             DownloadPhase.QUEUED, DownloadPhase.DOWNLOADING, DownloadPhase.INSTALLING -> {
                 // 重试 / 新任务：清掉遗留的确认或失败通知
                 cancelAlert(packageName)
+                confirmations.remove(packageName)
                 userAborted.remove(packageName)
             }
 
@@ -163,17 +164,23 @@ internal class InstallNotificationCoordinator(
                 }
 
                 // 用户从等待确认态取消：只撤掉确认通知
-                else -> cancelAlert(packageName)
+                else -> {
+                    confirmations.remove(packageName)
+                    cancelAlert(packageName)
+                }
             }
 
-            DownloadPhase.PAUSED -> cancelAlert(packageName)
+            DownloadPhase.PAUSED -> {
+                confirmations.remove(packageName)
+                cancelAlert(packageName)
+            }
             DownloadPhase.AWAITING_USER_ACTION -> Unit // 确认通知由 handleUserConfirmation 负责
         }
     }
 
     private suspend fun onInstalled(packageName: String) {
         val task = tracked.remove(packageName) ?: return
-        confirmIntents.remove(packageName)
+        confirmations.remove(packageName)
         userAborted.remove(packageName)
         cancelAlert(packageName)
         if (appInForeground()) return
@@ -189,7 +196,7 @@ internal class InstallNotificationCoordinator(
     }
 
     private suspend fun postFailure(state: DownloadState) {
-        confirmIntents.remove(state.packageName)
+        confirmations.remove(state.packageName)
         if (userAborted.remove(state.packageName)) {
             cancelAlert(state.packageName)
             return

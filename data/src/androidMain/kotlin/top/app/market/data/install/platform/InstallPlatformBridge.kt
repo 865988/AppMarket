@@ -19,6 +19,10 @@ interface InstallSessionIconProvider {
     suspend fun loadAppIcon(packageName: String, remoteUrl: String): Bitmap?
 }
 
+interface InstallConfirmationLauncher {
+    fun launch(packageName: String, sessionId: Int? = null): Boolean
+}
+
 interface ExternalInstallerLauncher {
     fun launch(packageName: String, artifactUris: List<String>)
 }
