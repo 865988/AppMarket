@@ -143,6 +143,13 @@ fun AppCompactButton(
     }
 }
 
+internal fun DownloadState?.isStaleDownloadedFor(expectedVersionCode: Long): Boolean =
+    this != null &&
+        phase == DownloadPhase.DOWNLOADED &&
+        expectedVersionCode > 0L &&
+        versionCode > 0L &&
+        versionCode < expectedVersionCode
+
 @Composable
 fun AppActionButton(
     text: String,
@@ -155,15 +162,17 @@ fun AppActionButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     fullWidth: Boolean = false,
+    expectedVersionCode: Long = 0L,
 ) {
-    val phase = downloadState?.phase
+    val effectiveDownloadState = downloadState?.takeUnless { it.isStaleDownloadedFor(expectedVersionCode) }
+    val phase = effectiveDownloadState?.phase
     val isDownloadedReady = phase == DownloadPhase.DOWNLOADED
     val active = phase != null && phase != DownloadPhase.FAILED && !isDownloadedReady
 
     if (!active) {
         val buttonText = if (isDownloadedReady) stringResource(Res.string.install) else text
         val buttonClick: () -> Unit = if (isDownloadedReady) {
-            { onInstallDownloaded(downloadState.packageName) }
+            { onInstallDownloaded(effectiveDownloadState.packageName) }
         } else {
             onAction
         }
@@ -204,10 +213,10 @@ fun AppActionButton(
         return
     }
 
-    val progress = (downloadState.progress ?: 0).coerceIn(0, 100) / 100f
+    val progress = (effectiveDownloadState.progress ?: 0).coerceIn(0, 100) / 100f
     val label = when (phase) {
         DownloadPhase.QUEUED -> stringResource(Res.string.downloading_short)
-        DownloadPhase.DOWNLOADING -> if (downloadState.progress != null) "${downloadState.progress}%" else stringResource(Res.string.downloading_short)
+        DownloadPhase.DOWNLOADING -> if (effectiveDownloadState.progress != null) "${effectiveDownloadState.progress}%" else stringResource(Res.string.downloading_short)
         DownloadPhase.PAUSED -> stringResource(Res.string.download_paused)
         DownloadPhase.DOWNLOADED -> stringResource(Res.string.install)
         DownloadPhase.INSTALLING -> stringResource(Res.string.installing_short)
@@ -218,7 +227,7 @@ fun AppActionButton(
     val clickAction: () -> Unit = when (phase) {
         DownloadPhase.QUEUED, DownloadPhase.DOWNLOADING -> onCancel
         DownloadPhase.PAUSED -> onResumeDownload
-        DownloadPhase.DOWNLOADED, DownloadPhase.AWAITING_USER_ACTION -> ({ onInstallDownloaded(downloadState.packageName) })
+        DownloadPhase.DOWNLOADED, DownloadPhase.AWAITING_USER_ACTION -> ({ onInstallDownloaded(effectiveDownloadState.packageName) })
         DownloadPhase.INSTALLING -> ({})
         DownloadPhase.FAILED -> onAction
     }

@@ -985,6 +985,7 @@ private fun AppDetailHeroCard(
                 enabled = (actionKind == AppActionKind.OPEN || !current.app.isDownloadBlocked()) &&
                     actionKind != AppActionKind.RESERVE,
                 fullWidth = true,
+                expectedVersionCode = current.app.versionCode,
             )
         }
     }

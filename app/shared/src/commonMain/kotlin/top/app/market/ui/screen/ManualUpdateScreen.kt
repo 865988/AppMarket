@@ -318,6 +318,7 @@ private fun ManualUpdateResultCard(
                 onInstallDownloaded = { onInstallDownloaded() },
                 onCancel = onCancel,
                 modifier = Modifier.widthIn(min = 72.dp),
+                expectedVersionCode = app.versionCode,
             )
         }
     }

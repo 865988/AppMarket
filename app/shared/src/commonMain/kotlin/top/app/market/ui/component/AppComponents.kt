@@ -540,6 +540,7 @@ fun AppRow(
                     onInstallDownloaded = onInstallDownloaded,
                     onCancel = onCancel,
                     enabled = actionEnabled,
+                    expectedVersionCode = app.versionCode,
                 )
             }
 

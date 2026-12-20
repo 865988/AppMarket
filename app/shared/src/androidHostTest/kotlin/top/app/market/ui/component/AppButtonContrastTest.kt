@@ -102,4 +102,24 @@ class AppButtonContrastTest {
         assertEquals(Color.Black, resolvedColor)
         assertTrue(contrastRatio(resolvedColor, whiteBackground) >= 3.0f)
     }
+
+    @Test
+    fun testStaleDownloadedStateIgnoredWhenNewerStoreVersionExists() {
+        val downloadedOld = top.app.market.domain.model.download.DownloadState(
+            appId = 1L,
+            packageName = "com.example.app",
+            displayName = "Demo",
+            progress = 100,
+            phase = top.app.market.domain.model.download.DownloadPhase.DOWNLOADED,
+            versionCode = 100L,
+        )
+        assertTrue(downloadedOld.isStaleDownloadedFor(expectedVersionCode = 101L))
+        assertEquals(false, downloadedOld.isStaleDownloadedFor(expectedVersionCode = 100L))
+        assertEquals(false, downloadedOld.isStaleDownloadedFor(expectedVersionCode = 0L))
+        assertEquals(
+            false,
+            downloadedOld.copy(phase = top.app.market.domain.model.download.DownloadPhase.DOWNLOADING)
+                .isStaleDownloadedFor(expectedVersionCode = 101L),
+        )
+    }
 }
