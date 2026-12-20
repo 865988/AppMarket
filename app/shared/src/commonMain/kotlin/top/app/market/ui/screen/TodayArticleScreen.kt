@@ -291,7 +291,7 @@ private fun FrostedArticleHeader(
                         .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    AppIcon(url = app.icon, size = 48.dp)
+                    AppIcon(url = app.icon, size = 48.dp, fallbackPackageName = app.packageName)
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -338,6 +338,7 @@ private fun FrostedArticleHeader(
                             url = app.icon,
                             size = 46.dp,
                             modifier = Modifier.clickable { onOpenApp(app) },
+                            fallbackPackageName = app.packageName,
                         )
                     }
                 }

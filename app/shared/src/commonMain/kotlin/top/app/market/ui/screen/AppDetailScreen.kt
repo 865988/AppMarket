@@ -902,6 +902,7 @@ private fun AppDetailHeroCard(
                     AppIcon(
                         url = current.app.icon,
                         size = 76.dp,
+                        fallbackPackageName = current.app.packageName,
                     )
                 }
                 Column(

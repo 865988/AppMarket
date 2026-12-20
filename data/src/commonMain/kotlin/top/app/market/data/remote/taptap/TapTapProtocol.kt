@@ -1,7 +1,8 @@
-﻿package top.app.market.data.remote.taptap
+package top.app.market.data.remote.taptap
 
 import top.app.market.data.platform.hmac
 import top.app.market.data.platform.md5
+import top.app.market.domain.util.normalizeHttpsImageUrl
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 
@@ -68,7 +69,7 @@ internal fun parseTapTapSearchResponse(bytes: ByteArray): TapTapSearchResponse {
             appId = app.long(1),
             packageName = packageName,
             displayName = app.string(5).ifBlank { packageName },
-            icon = icon?.string(1).orEmpty(),
+            icon = normalizeHttpsImageUrl(icon?.string(1).orEmpty()),
             rating = app.string(11).toDoubleOrNull() ?: 0.0,
             category = app.first(8)?.let(app::child)?.string(2).orEmpty(),
         )

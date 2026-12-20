@@ -14,7 +14,7 @@ internal object InstallerPreferenceKeys {
     val AutoLaunchConfirmUi = BooleanPreferenceKey(Namespace, "auto_launch_confirm_ui", default = true)
     val SaveToDownloadsMigrated = BooleanPreferenceKey(Namespace, "save_to_downloads_migrated")
     val LegacyDeleteAfterInstall = BooleanPreferenceKey(Namespace, "delete_after_install")
-    val UserActionNotRequired = BooleanPreferenceKey(Namespace, "user_action_not_required", default = false)
+    val UserActionNotRequired = BooleanPreferenceKey(Namespace, "user_action_not_required", default = true)
     val DeltaUpdate = BooleanPreferenceKey(Namespace, "delta_update", default = true)
     val DeltaFallbackNotice = BooleanPreferenceKey(Namespace, "delta_fallback_notice", default = true)
     val XiaomiIslandOptimization = BooleanPreferenceKey(Namespace, "xiaomi_island_optimization")

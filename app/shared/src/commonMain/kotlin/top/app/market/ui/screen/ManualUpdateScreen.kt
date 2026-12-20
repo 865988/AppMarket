@@ -257,6 +257,7 @@ private fun ManualUpdateResultCard(
             AppIcon(
                 url = app.icon,
                 size = 56.dp,
+                fallbackPackageName = app.packageName,
             )
             Column(
                 modifier = Modifier.weight(1f),

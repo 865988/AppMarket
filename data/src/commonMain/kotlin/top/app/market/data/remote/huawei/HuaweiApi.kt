@@ -1,9 +1,10 @@
-﻿package top.app.market.data.remote.huawei
+package top.app.market.data.remote.huawei
 
 import top.app.market.data.remote.xiaomi.arr
 import top.app.market.data.remote.xiaomi.double
 import top.app.market.data.remote.xiaomi.int
 import top.app.market.data.remote.xiaomi.long
+import top.app.market.domain.util.normalizeHttpsImageUrl
 import top.app.market.data.remote.xiaomi.str
 import top.app.market.domain.exception.MarketException
 import top.app.market.domain.model.installed.InstalledPackage
@@ -233,7 +234,7 @@ internal class HuaweiApi(
             developer = value.str("developer"),
             versionName = value.str("versionName").ifBlank { value.str("version") },
             versionCode = value.long("versionCode"),
-            icon = value.str("icoUri").ifBlank { value.str("icon") },
+            icon = normalizeHttpsImageUrl(value.str("icoUri").ifBlank { value.str("icon") }),
             size = value.long("size"),
             fullSize = value.long("fullSize", value.long("size")),
             rating = value.double("stars").coerceIn(0.0, 5.0),
@@ -368,7 +369,7 @@ private fun parseHuaweiLayoutRecord(value: JsonObject): HuaweiAppRecord? {
         developer = value.str("developer"),
         versionName = value.str("appVersionName").ifBlank { value.str("versionName") },
         versionCode = value.long("versionCode"),
-        icon = value.str("icon").ifBlank { value.str("icoUri") },
+        icon = normalizeHttpsImageUrl(value.str("icon").ifBlank { value.str("icoUri") }),
         size = value.long("size"),
         fullSize = value.long("fullSize", value.long("size")),
         rating = value.double("stars").coerceIn(0.0, 5.0),

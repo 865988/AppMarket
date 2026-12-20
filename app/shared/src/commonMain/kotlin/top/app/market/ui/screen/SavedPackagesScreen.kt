@@ -215,12 +215,11 @@ private fun SavedPackageRow(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (pkg.icon.isNotBlank()) {
-                    AppIcon(
-                        url = pkg.icon,
-                        size = 48.dp,
-                    )
-                }
+                AppIcon(
+                    url = pkg.icon,
+                    size = 48.dp,
+                    fallbackPackageName = pkg.packageName,
+                )
                 Column(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(2.dp),

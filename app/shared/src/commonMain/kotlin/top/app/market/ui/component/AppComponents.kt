@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -28,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -51,11 +53,14 @@ import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
 import top.app.market.domain.model.download.DownloadState
 import top.app.market.domain.model.market.MarketAppInfo
 import top.app.market.domain.model.market.isDownloadBlocked
+import top.app.market.domain.util.normalizeHttpsImageUrl
+import top.app.market.platform.installedAppIconUri
 import top.app.market.resources.Res
 import top.app.market.resources.collapse_change_log
 import top.app.market.resources.expand_change_log
@@ -81,6 +86,7 @@ fun AppAsyncImage(
     colorFilter: ColorFilter? = null,
     onDominantColor: ((Color) -> Unit)? = null,
     onLoaded: ((CoilImage) -> Unit)? = null,
+    onError: (() -> Unit)? = null,
     placeholderMemoryCacheUrl: String? = null,
     fadeIn: Boolean = false,
     showLoadingIndicator: Boolean = false,
@@ -106,6 +112,7 @@ fun AppAsyncImage(
     var sampledImage by remember(url) { mutableStateOf<CoilImage?>(null) }
     val currentOnDominantColor by rememberUpdatedState(onDominantColor)
     val currentOnLoaded by rememberUpdatedState(onLoaded)
+    val currentOnError by rememberUpdatedState(onError)
     LaunchedEffect(sampledImage) {
         val source = sampledImage ?: return@LaunchedEffect
         val color = withContext(Dispatchers.Default) { dominantImageColor(source) }
@@ -124,7 +131,10 @@ fun AppAsyncImage(
                 currentOnLoaded?.invoke(state.result.image)
                 loading = false
             },
-            onError = { loading = false },
+            onError = {
+                loading = false
+                currentOnError?.invoke()
+            },
         )
     }
     if (showLoadingIndicator) {
@@ -143,12 +153,50 @@ fun AppAsyncImage(
     }
 }
 
+private const val MAX_ICON_REMOTE_RETRIES = 1
+private const val ICON_RETRY_DELAY_MS = 800L
+
+private sealed interface AppIconState {
+    data class Remote(val attempt: Int = 0) : AppIconState
+    data class WaitingRetry(val nextAttempt: Int) : AppIconState
+    data object LocalFallback : AppIconState
+    data object Placeholder : AppIconState
+}
+
 @Composable
 fun AppIcon(
     url: String,
     size: Dp = 52.dp,
     modifier: Modifier = Modifier,
+    fallbackPackageName: String? = null,
 ) {
+    val primaryUrl = remember(url) { normalizeHttpsImageUrl(url) }
+    val isRemotePrimary = remember(primaryUrl) {
+        primaryUrl.startsWith("https://", ignoreCase = true) ||
+            primaryUrl.startsWith("http://", ignoreCase = true)
+    }
+    val localFallbackUrl = remember(fallbackPackageName, primaryUrl) {
+        fallbackPackageName
+            ?.takeIf { it.isNotBlank() }
+            ?.let(::installedAppIconUri)
+            ?.takeIf { it != primaryUrl }
+    }
+    var iconState by remember(primaryUrl, localFallbackUrl) {
+        mutableStateOf<AppIconState>(
+            when {
+                primaryUrl.isNotBlank() -> AppIconState.Remote(attempt = 0)
+                localFallbackUrl != null -> AppIconState.LocalFallback
+                else -> AppIconState.Placeholder
+            }
+        )
+    }
+
+    LaunchedEffect(iconState) {
+        val waiting = iconState as? AppIconState.WaitingRetry ?: return@LaunchedEffect
+        delay(ICON_RETRY_DELAY_MS)
+        iconState = AppIconState.Remote(attempt = waiting.nextAttempt)
+    }
+
     val shape = RoundedCornerShape(size * 0.24f)
     Surface(
         modifier = modifier.size(size),
@@ -156,12 +204,46 @@ fun AppIcon(
         color = MaterialTheme.colorScheme.surfaceVariant,
         border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
-        AppAsyncImage(
-            url = url,
-            contentDescription = null,
-            modifier = Modifier.size(size).clip(shape),
-            contentScale = ContentScale.Crop,
-        )
+        when (val current = iconState) {
+            AppIconState.Placeholder -> Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Rounded.Apps,
+                    contentDescription = null,
+                    modifier = Modifier.size(size * 0.52f),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                )
+            }
+
+            is AppIconState.WaitingRetry -> Unit
+
+            is AppIconState.Remote -> key(primaryUrl, current.attempt) {
+                AppAsyncImage(
+                    url = primaryUrl,
+                    contentDescription = null,
+                    modifier = Modifier.size(size).clip(shape),
+                    contentScale = ContentScale.Crop,
+                    onError = {
+                        iconState = when {
+                            isRemotePrimary && current.attempt < MAX_ICON_REMOTE_RETRIES ->
+                                AppIconState.WaitingRetry(nextAttempt = current.attempt + 1)
+                            localFallbackUrl != null -> AppIconState.LocalFallback
+                            else -> AppIconState.Placeholder
+                        }
+                    },
+                )
+            }
+
+            AppIconState.LocalFallback -> {
+                val fallbackUrl = localFallbackUrl.orEmpty()
+                AppAsyncImage(
+                    url = fallbackUrl,
+                    contentDescription = null,
+                    modifier = Modifier.size(size).clip(shape),
+                    contentScale = ContentScale.Crop,
+                    onError = { iconState = AppIconState.Placeholder },
+                )
+            }
+        }
     }
 }
 
@@ -291,7 +373,7 @@ fun AppRow(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                AppIcon(url = app.icon, size = 50.dp)
+                AppIcon(url = app.icon, size = 50.dp, fallbackPackageName = app.packageName)
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Row(
@@ -512,7 +594,7 @@ fun RelatedAppsCard(
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                AppIcon(url = app.icon, size = 44.dp)
+                AppIcon(url = app.icon, size = 44.dp, fallbackPackageName = app.packageName)
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(

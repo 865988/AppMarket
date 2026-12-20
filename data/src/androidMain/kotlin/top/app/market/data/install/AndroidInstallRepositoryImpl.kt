@@ -4,10 +4,12 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.net.Uri
 import top.app.market.data.install.backend.InstallerBackendSelector
 import top.app.market.data.install.backend.PackageInstallerAccess
 import top.app.market.data.install.network.ArtifactSourceReader
+import top.app.market.data.install.platform.InstallSessionIconProvider
 import top.app.market.data.install.platform.InstallStatusIntentFactory
 import top.app.market.data.install.storage.MediaStorePackageStore
 import top.app.market.data.platform.debugLog
@@ -33,6 +35,7 @@ import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
 
 internal class AndroidInstallRepositoryImpl(
@@ -43,6 +46,7 @@ internal class AndroidInstallRepositoryImpl(
     private val stagingDownloader: PackageStagingDownloader,
     private val packageStore: MediaStorePackageStore,
     private val statusIntentFactory: InstallStatusIntentFactory,
+    private val sessionIconProvider: InstallSessionIconProvider,
     private val discovery: InstallerDiscoveryRepository,
     private val thirdPartyInstaller: ThirdPartyInstallEngine,
 ) : InstallRepository {
@@ -131,10 +135,17 @@ internal class AndroidInstallRepositoryImpl(
                 it.saveToDownloads && it.sourceSavedPackageId == null
             }?.let { packageStore.createPending(it) }
 
+            val sessionAppIcon = withTimeoutOrNull(SESSION_ICON_TIMEOUT_MS) {
+                runCatching {
+                    sessionIconProvider.loadAppIcon(request.packageName, request.icon)
+                }.getOrNull()
+            }
             val params = createSessionParams(
                 request = request,
                 userActionNotRequired = shouldRequestUserActionNotRequired(mode),
+                requestUpdateOwnership = mode == InstallerMode.STANDARD,
                 installerPackageName = access.installerPackageName,
+                appIcon = sessionAppIcon,
             )
             val createdSessionId = access.packageInstaller.createSession(params)
             sessionId = createdSessionId
@@ -240,10 +251,14 @@ internal class AndroidInstallRepositoryImpl(
     private fun createSessionParams(
         request: InstallRequest,
         userActionNotRequired: Boolean,
+        requestUpdateOwnership: Boolean,
         installerPackageName: String,
+        appIcon: Bitmap?,
     ): PackageInstaller.SessionParams =
         PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(request.packageName)
+            setAppLabel(request.displayName.ifBlank { request.packageName })
+            appIcon?.let(::setAppIcon)
             request.artifacts.map { it.size }
                 .takeIf { sizes -> sizes.isNotEmpty() && sizes.all { it > 0L } }
                 ?.sum()
@@ -259,6 +274,9 @@ internal class AndroidInstallRepositoryImpl(
             if (userActionNotRequired) {
                 setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
             }
+            if (requestUpdateOwnership) {
+                setRequestUpdateOwnership(true)
+            }
             setInstallScenario(PackageManager.INSTALL_SCENARIO_FAST)
             setPackageSource(PackageInstaller.PACKAGE_SOURCE_STORE)
             setInstallerPackageName(installerPackageName)
@@ -268,6 +286,7 @@ internal class AndroidInstallRepositoryImpl(
 
     private companion object {
         const val PROGRESS_STEP_BYTES = 1024L * 1024L
+        const val SESSION_ICON_TIMEOUT_MS = 2_000L
     }
 }
 

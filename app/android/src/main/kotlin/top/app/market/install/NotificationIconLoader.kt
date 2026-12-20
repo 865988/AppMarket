@@ -1,4 +1,4 @@
-﻿package top.app.market.install
+package top.app.market.install
 
 import android.content.Context
 import android.graphics.Bitmap
@@ -15,14 +15,33 @@ import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.request.allowHardware
 import coil3.toBitmap
+import top.app.market.data.install.platform.InstallSessionIconProvider
+import top.app.market.domain.util.normalizeHttpsImageUrl
 
-internal class NotificationIconLoader(private val context: Context) {
+internal class NotificationIconLoader(private val context: Context) : InstallSessionIconProvider {
     // 图标要随通知进 extras，自定义 key 不走系统的 reduceImageSizes 瘦身，须自己限尺寸与总量
     private val cache = object : LruCache<String, Bitmap>(CACHE_BYTES) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
     }
 
+    /** 远端优先，远端空白或加载失败时回退本机已安装图标，保证通知与安装会话图标一致。 */
+    suspend fun resolveIcon(packageName: String, remoteUrl: String): Bitmap? =
+        remoteIcon(remoteUrl) ?: installedIcon(packageName)
+
+    override suspend fun loadAppIcon(packageName: String, remoteUrl: String): Bitmap? =
+        resolveIcon(packageName, remoteUrl)
+
+    /** 仅从内存缓存同步读取（用于前台服务首帧通知，避免在主线程触发 PackageManager IPC）。 */
+    fun cachedIcon(packageName: String, remoteUrl: String): Bitmap? {
+        val normalized = normalizeHttpsImageUrl(remoteUrl)
+        if (normalized.isNotBlank()) {
+            cache.get(normalized)?.let { return it }
+        }
+        return packageName.takeIf { it.isNotBlank() }?.let { cache.get("pkg:$it") }
+    }
+
     fun installedIcon(packageName: String): Bitmap? {
+        if (packageName.isBlank()) return null
         val key = "pkg:$packageName"
         cache.get(key)?.let { return it }
         return runCatching {
@@ -31,16 +50,17 @@ internal class NotificationIconLoader(private val context: Context) {
     }
 
     suspend fun remoteIcon(url: String): Bitmap? {
-        if (url.isBlank()) return null
-        cache.get(url)?.let { return it }
+        val normalized = normalizeHttpsImageUrl(url)
+        if (normalized.isBlank()) return null
+        cache.get(normalized)?.let { return it }
         val request = ImageRequest.Builder(context)
-            .data(url)
+            .data(normalized)
             .size(ICON_SIZE_PX)
             .allowHardware(false) // 硬件位图无法写入通知 extras
             .build()
         val result = runCatching { SingletonImageLoader.get(context).execute(request) }.getOrNull()
         val bitmap = ((result as? SuccessResult)?.image?.toBitmap() ?: return null).roundedSquare()
-        cache.put(url, bitmap)
+        cache.put(normalized, bitmap)
         return bitmap
     }
 

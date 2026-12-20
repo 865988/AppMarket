@@ -1,9 +1,10 @@
-﻿package top.app.market.data.remote.oppo
+package top.app.market.data.remote.oppo
 
 import top.app.market.domain.model.market.AppSource
 import top.app.market.domain.model.market.MarketAppInfo
 import top.app.market.domain.model.today.TodayArticle
 import top.app.market.domain.model.today.TodayArticleBlock
+import top.app.market.domain.util.normalizeHttpsImageUrl
 import top.app.market.domain.model.today.TodayFeaturedItem
 import top.app.market.domain.model.today.TodayFeedPage
 
@@ -209,7 +210,7 @@ internal fun parseOppoResources(bytes: ByteArray): List<OppoResource> {
                 sizeDescription = message.string(11),
                 md5 = message.string(12),
                 checksum = message.string(13),
-                icon = message.string(14),
+                icon = normalizeHttpsImageUrl(message.string(14)),
                 url = url,
                 brief = message.string(26),
                 description = message.string(27).ifBlank { message.string(64) },

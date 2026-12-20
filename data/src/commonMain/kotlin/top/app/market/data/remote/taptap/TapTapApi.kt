@@ -1,9 +1,10 @@
-﻿package top.app.market.data.remote.taptap
+package top.app.market.data.remote.taptap
 
 import top.app.market.data.remote.randomHex
 import top.app.market.data.remote.urlEncodeParameters
 import top.app.market.domain.exception.MarketException
 import top.app.market.domain.model.download.DownloadPatch
+import top.app.market.domain.util.normalizeHttpsImageUrl
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.get
@@ -338,7 +339,7 @@ internal class TapTapApi(
             publisherName = developer?.string("name").orEmpty(),
             versionName = apk?.string("version_name").orEmpty(),
             versionCode = apk?.long("version_code") ?: 0L,
-            icon = app.obj("icon")?.string("url").orEmpty(),
+            icon = normalizeHttpsImageUrl(app.obj("icon")?.string("url").orEmpty()),
             apkSize = apk?.long("size") ?: 0L,
             apkId = download?.long("apk_id") ?: 0L,
             md5 = apk?.string("md5").orEmpty().lowercase(),
@@ -388,7 +389,7 @@ internal fun parseTapTapRecommendations(root: JsonObject): TapTapRecommendationP
             appId = appId,
             packageName = packageName,
             displayName = app.string("title").ifBlank { packageName },
-            icon = app.obj("icon")?.string("url").orEmpty(),
+            icon = normalizeHttpsImageUrl(app.obj("icon")?.string("url").orEmpty()),
             rating = app.double("score"),
             category = app.array("tags").orEmpty()
                 .mapNotNull { (it as? JsonObject)?.string("value")?.takeIf(String::isNotBlank) }

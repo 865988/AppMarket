@@ -169,6 +169,7 @@ private fun IgnoredAppRow(
             AppIcon(
                 url = entry.icon,
                 size = 48.dp,
+                fallbackPackageName = entry.packageName,
             )
             Column(
                 modifier = Modifier.weight(1f),

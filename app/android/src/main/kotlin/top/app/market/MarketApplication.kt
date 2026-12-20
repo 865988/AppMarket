@@ -11,11 +11,11 @@ import top.app.market.di.dataModules
 import top.app.market.di.uiPlatformModule
 import top.app.market.di.viewModelModule
 import top.app.market.domain.repository.DownloadRepository
+import top.app.market.data.platform.createAndroidImageHttpClient
 import top.app.market.install.InstallNotificationCoordinator
 import top.app.market.install.InstallPackageChangedReceiver
 import top.app.market.install.androidInstallPlatformModule
 import top.app.market.platform.setupImageLoader
-import io.ktor.client.HttpClient
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import org.koin.core.context.startKoin
@@ -38,7 +38,6 @@ class MarketApplication : Application(), KoinComponent {
 
     private val downloads: DownloadRepository by inject()
     private val notifications: InstallNotificationCoordinator by inject()
-    private val httpClient: HttpClient by inject()
     private val packageChangedReceiver = InstallPackageChangedReceiver()
 
     override fun onCreate() {
@@ -62,7 +61,7 @@ class MarketApplication : Application(), KoinComponent {
                 viewModelModule,
             )
         }
-        setupImageLoader(httpClient)
+        setupImageLoader(createAndroidImageHttpClient())
         registerPackageChangedReceiver()
         // Eagerly construct the download graph so persisted task and update-history
         // reconciliation also run when the user has not opened a download screen.

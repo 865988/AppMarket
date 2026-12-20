@@ -1,6 +1,7 @@
-﻿package top.app.market.install
+package top.app.market.install
 
 import top.app.market.data.install.platform.ExternalInstallerLauncher
+import top.app.market.data.install.platform.InstallSessionIconProvider
 import top.app.market.data.install.platform.InstallStatusIntentFactory
 import top.app.market.data.install.platform.InstallTaskLauncher
 import org.koin.core.module.dsl.bind
@@ -12,6 +13,6 @@ val androidInstallPlatformModule = module {
     singleOf(::InstallStatusIntentFactoryImpl) { bind<InstallStatusIntentFactory>() }
     singleOf(::ExternalInstallerLauncherImpl) { bind<ExternalInstallerLauncher>() }
     singleOf(::XmsfFirewallGate)
-    singleOf(::NotificationIconLoader)
+    singleOf(::NotificationIconLoader) { bind<InstallSessionIconProvider>() }
     singleOf(::InstallNotificationCoordinator)
 }

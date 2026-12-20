@@ -1,4 +1,4 @@
-﻿package top.app.market.install
+package top.app.market.install
 
 import android.annotation.SuppressLint
 import android.app.ActivityManager
@@ -80,7 +80,9 @@ internal class InstallNotificationCoordinator(
     fun foregroundNotification(): Notification {
         val active = downloads.states.value.values.filter { it.phase in ActivePhases }
         if (active.isEmpty()) return InstallNotifications.preparing(context)
-        return InstallNotifications.ongoing(context, InstallNotifications.ongoingContent(context, active)).build()
+        val content = InstallNotifications.ongoingContent(context, active)
+        val initialIcon = icons.cachedIcon(content.packageName, content.iconUrl)
+        return InstallNotifications.ongoing(context, content, initialIcon).build()
     }
 
     fun onForegroundChanged(active: Boolean) {
@@ -107,7 +109,8 @@ internal class InstallNotificationCoordinator(
             }.isSuccess
             if (launched) return true
         }
-        val icon = downloads.states.value[packageName]?.icon?.let { icons.remoteIcon(it) }
+        val iconUrl = downloads.states.value[packageName]?.icon ?: tracked[packageName]?.icon.orEmpty()
+        val icon = icons.resolveIcon(packageName, iconUrl)
         notificationManager.notify(
             InstallNotifications.alertId(packageName),
             InstallNotifications.awaitingConfirm(context, displayName, confirmIntent, icon),
@@ -148,7 +151,7 @@ internal class InstallNotificationCoordinator(
             DownloadPhase.DOWNLOADED -> when {
                 state.errorMessage.isNotBlank() -> postFailure(state)
                 previous == DownloadPhase.QUEUED || previous == DownloadPhase.DOWNLOADING -> {
-                    val icon = icons.remoteIcon(state.icon)
+                    val icon = icons.resolveIcon(packageName, state.icon)
                     postAlert(
                         packageName = packageName,
                         notification = InstallNotifications.downloadComplete(context, state.displayName, icon),
@@ -174,7 +177,7 @@ internal class InstallNotificationCoordinator(
         userAborted.remove(packageName)
         cancelAlert(packageName)
         if (appInForeground()) return
-        val icon = icons.installedIcon(packageName) ?: icons.remoteIcon(task.icon)
+        val icon = icons.resolveIcon(packageName, task.icon)
         postAlert(
             packageName = packageName,
             notification = InstallNotifications.installSuccess(context, packageName, task.displayName, icon),
@@ -195,7 +198,7 @@ internal class InstallNotificationCoordinator(
             cancelAlert(state.packageName)
             return
         }
-        val icon = icons.remoteIcon(state.icon)
+        val icon = icons.resolveIcon(state.packageName, state.icon)
         postAlert(
             packageName = state.packageName,
             notification = InstallNotifications.installFailed(context, state.displayName, state.errorMessage, icon),
@@ -217,7 +220,7 @@ internal class InstallNotificationCoordinator(
         lastOngoingTime = now
 
         val content = InstallNotifications.ongoingContent(context, active)
-        val appIcon = content.iconUrl.takeIf { it.isNotBlank() }?.let { icons.remoteIcon(it) }
+        val appIcon = icons.resolveIcon(content.packageName, content.iconUrl)
         val focus = resolveFocus()
         // 挂岛载荷时不申请 Live Update 晋升，二者互斥
         val builder = InstallNotifications.ongoing(context, content, appIcon, promoteLiveUpdate = focus == null)

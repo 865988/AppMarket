@@ -1,6 +1,7 @@
-﻿package top.app.market.data.install.platform
+package top.app.market.data.install.platform
 
 import android.content.IntentSender
+import android.graphics.Bitmap
 
 interface InstallTaskLauncher {
     fun start(taskId: String)
@@ -12,6 +13,10 @@ interface SavedPackageInstallLauncher {
 
 interface InstallStatusIntentFactory {
     fun create(taskId: String, sessionId: Int, packageName: String, displayName: String): IntentSender
+}
+
+interface InstallSessionIconProvider {
+    suspend fun loadAppIcon(packageName: String, remoteUrl: String): Bitmap?
 }
 
 interface ExternalInstallerLauncher {

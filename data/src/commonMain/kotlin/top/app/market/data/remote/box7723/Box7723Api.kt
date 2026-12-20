@@ -4,6 +4,7 @@ import top.app.market.domain.exception.MarketException
 import top.app.market.domain.model.download.DownloadMeta
 import top.app.market.domain.model.download.DownloadPart
 import top.app.market.domain.model.market.AppDetail
+import top.app.market.domain.util.normalizeHttpsImageUrl
 import top.app.market.domain.model.market.AppScreenshot
 import top.app.market.domain.model.market.AppSource
 import top.app.market.domain.model.market.MarketAppInfo
@@ -94,7 +95,7 @@ internal class Box7723Api(
                 ?: continue
 
             val title = obj["title"]?.jsonPrimitive?.contentOrNull.orEmpty().cleanHtmlText()
-            val icon = obj["icon"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val icon = normalizeHttpsImageUrl(obj["icon"]?.jsonPrimitive?.contentOrNull.orEmpty())
             val intro = obj["intro"]?.jsonPrimitive?.contentOrNull.orEmpty().cleanHtmlText()
             val sizeStr = obj["size"]?.jsonPrimitive?.contentOrNull.orEmpty()
             val size = parseDisplaySize(sizeStr)
@@ -163,7 +164,7 @@ internal class Box7723Api(
 
         val title = TitlePattern.find(html)?.groupValues?.get(1)?.cleanHtmlText()
             ?: "App $appId"
-        val icon = IconPattern.find(html)?.groupValues?.get(1).orEmpty()
+        val icon = normalizeHttpsImageUrl(IconPattern.find(html)?.groupValues?.get(1).orEmpty())
 
         val editorNote = EditorIntroPattern.find(html)?.groupValues?.get(1)?.cleanHtmlText().orEmpty()
         val desc = AppDescPattern.find(html)?.groupValues?.get(1)?.cleanHtmlText()

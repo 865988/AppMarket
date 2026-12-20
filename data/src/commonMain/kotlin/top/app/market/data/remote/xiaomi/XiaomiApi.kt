@@ -4,6 +4,7 @@ import top.app.market.data.local.PreferencesDataSource
 import top.app.market.data.platform.debugLog
 import top.app.market.data.remote.xiaomi.platform.XiaomiDeviceIdentityDataSource
 import top.app.market.data.remote.xiaomi.preferences.XiaomiIdentityPreferenceKeys
+import top.app.market.domain.util.normalizeHttpsImageUrl
 import top.app.market.domain.exception.AppNotListedException
 import top.app.market.domain.exception.MarketException
 import top.app.market.domain.model.download.DownloadMeta
@@ -967,10 +968,13 @@ internal class XiaomiApi(
     fun iconUrl(icon: String): String = imageUrl(icon, "l144q80")
 
     fun imageUrl(path: String, spec: String): String {
-        if (path.isBlank()) return ""
-        if (path.startsWith("http")) return path
-        if (path.startsWith("webp/") || path.startsWith("png/")) return THUMB + path
-        return "${THUMB}webp/$spec/$path"
+        val trimmed = path.trim()
+        if (trimmed.isBlank()) return ""
+        if (trimmed.startsWith("http", ignoreCase = true) || trimmed.startsWith("//")) {
+            return normalizeHttpsImageUrl(trimmed)
+        }
+        if (trimmed.startsWith("webp/") || trimmed.startsWith("png/")) return THUMB + trimmed
+        return "${THUMB}webp/$spec/$trimmed"
     }
 
     private fun parseSearch(json: JsonObject, removeSearchAds: Boolean): SearchPage {

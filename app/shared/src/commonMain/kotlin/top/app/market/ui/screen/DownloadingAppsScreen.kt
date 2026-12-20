@@ -140,6 +140,7 @@ private fun DownloadingAppRow(
             AppIcon(
                 url = state.icon,
                 size = 48.dp,
+                fallbackPackageName = state.packageName,
             )
             Column(
                 modifier = Modifier.weight(1f),

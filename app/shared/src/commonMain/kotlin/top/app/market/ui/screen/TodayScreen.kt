@@ -305,6 +305,7 @@ internal fun ScrollingIconRow(
                         AppIcon(
                             url = app.icon,
                             size = iconSize,
+                            fallbackPackageName = app.packageName,
                         )
                     }
                 }
@@ -346,6 +347,7 @@ internal fun AdaptiveAppIconRow(
                     AppIcon(
                         url = app.icon,
                         size = iconSize,
+                        fallbackPackageName = app.packageName,
                     )
                 }
             }
@@ -511,6 +513,7 @@ private fun AppFeatureContent(
         AppIcon(
             url = app.icon,
             size = 46.dp,
+            fallbackPackageName = app.packageName,
         )
         Column(Modifier.weight(1f)) {
             Text(

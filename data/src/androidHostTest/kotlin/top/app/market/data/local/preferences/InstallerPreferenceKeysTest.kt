@@ -1,7 +1,6 @@
-﻿package top.app.market.data.local.preferences
+package top.app.market.data.local.preferences
 
 import kotlin.test.Test
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class InstallerPreferenceKeysTest {
@@ -11,7 +10,7 @@ class InstallerPreferenceKeysTest {
     }
 
     @Test
-    fun userActionNotRequiredDefaultsToDisabled() {
-        assertFalse(InstallerPreferenceKeys.UserActionNotRequired.default)
+    fun userActionNotRequiredDefaultsToEnabled() {
+        assertTrue(InstallerPreferenceKeys.UserActionNotRequired.default)
     }
 }

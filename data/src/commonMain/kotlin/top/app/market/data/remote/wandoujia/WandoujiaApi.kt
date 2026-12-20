@@ -1,9 +1,10 @@
-﻿package top.app.market.data.remote.wandoujia
+package top.app.market.data.remote.wandoujia
 
 import top.app.market.data.platform.debugLog
 import top.app.market.data.platform.gunzip
 import top.app.market.data.platform.gzip
 import top.app.market.data.remote.kibToBytes
+import top.app.market.domain.util.normalizeHttpsImageUrl
 import top.app.market.data.remote.randomHex
 import top.app.market.data.remote.secondsToMillis
 import top.app.market.domain.exception.MarketException
@@ -173,7 +174,7 @@ internal class WandoujiaApi(
         val responseAppId = response.wdjLong("appId", appId)
         val responsePackage = response.wdjString("packageName", packageName)
         val displayName = response.wdjString("appName", responsePackage)
-        val icon = response.wdjString("icon")
+        val icon = normalizeHttpsImageUrl(response.wdjString("icon"))
         val versions = response.wdjArray("previousVersions")
         val items = (0 until (versions?.size ?: 0)).mapNotNull { index ->
             val item = versions.wdjObjectAt(index) ?: return@mapNotNull null
@@ -367,7 +368,7 @@ internal fun parseWandoujiaApp(json: JsonObject, detailSizeInKib: Boolean): Mark
         publisherName = json.wdjString("seller"),
         versionName = json.wdjString("versionName"),
         versionCode = json.wdjLong("versionCode"),
-        icon = json.wdjString("iconUrl"),
+        icon = normalizeHttpsImageUrl(json.wdjString("iconUrl")),
         apkSize = rawSize,
         ratingScore = (json.wdjDouble("score") / 2.0).coerceIn(0.0, 5.0),
         changeLog = wandoujiaPlainText(json.wdjString("verDesc")),
