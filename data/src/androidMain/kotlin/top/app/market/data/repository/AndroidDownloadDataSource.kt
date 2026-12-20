@@ -661,6 +661,7 @@ internal class AndroidDownloadDataSource(
         if (records.isEmpty()) {
             staging.retainOnly(emptyList())
             reclaimSessions(emptyList())
+            runCatching { packageStore.sweepOrphans() }.let { }
             return
         }
         val installed = runCatching {

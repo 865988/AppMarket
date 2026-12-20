@@ -69,6 +69,7 @@ fun AppNavigation(
     val backStack = remember { mutableStateListOf<Route>(Route.Main) }
     val navigator = remember { Navigator(backStack) }
     var pendingSearchKeyword by remember { mutableStateOf<String?>(null) }
+    var selectedMainTabKey by remember { mutableStateOf<String?>(null) }
 
     val preloadManager = koinInject<AppDetailPreloadManager>()
     val updatesViewModel = koinViewModel<UpdatesViewModel>()
@@ -135,6 +136,8 @@ fun AppNavigation(
                     todayViewModel = todayViewModel,
                     categoryViewModel = categoryViewModel,
                     appUpdateViewModel = appUpdateViewModel,
+                    selectedTabKey = selectedMainTabKey,
+                    onSelectedTabChanged = { selectedMainTabKey = it },
                     pendingSearchKeyword = pendingSearchKeyword,
                     onPendingSearchConsumed = { pendingSearchKeyword = null },
                 )

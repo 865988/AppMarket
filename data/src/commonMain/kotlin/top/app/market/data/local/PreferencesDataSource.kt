@@ -1,4 +1,4 @@
-﻿package top.app.market.data.local
+package top.app.market.data.local
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -9,6 +9,7 @@ internal interface PreferencesDataSource {
 
     suspend fun read(key: StringPreferenceKey): String? = observe(key).first()
     suspend fun read(key: BooleanPreferenceKey): Boolean = observe(key).first()
+    suspend fun readBooleanOrNull(key: BooleanPreferenceKey): Boolean? = null
     suspend fun update(namespace: String, changes: PreferenceChanges)
 
     suspend fun put(key: StringPreferenceKey, value: String) =

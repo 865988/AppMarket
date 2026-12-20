@@ -119,15 +119,17 @@ internal class InstallerPreferencesRepositoryImpl(
 
     private suspend fun migrateSavePreference() = migrationMutex.withLock {
         if (preferences.read(InstallerPreferenceKeys.SaveToDownloadsMigrated)) return@withLock
-        val legacyDeleteAfterInstall = preferences.read(InstallerPreferenceKeys.LegacyDeleteAfterInstall)
+        val legacyDeleteAfterInstall = preferences.readBooleanOrNull(InstallerPreferenceKeys.LegacyDeleteAfterInstall)
         preferences.update(
             InstallerPreferenceKeys.SaveToDownloads.namespace,
             PreferenceChanges(
-                booleans = mapOf(
-                    InstallerPreferenceKeys.SaveToDownloads to !legacyDeleteAfterInstall,
-                    InstallerPreferenceKeys.SaveToDownloadsMigrated to true,
-                    InstallerPreferenceKeys.LegacyDeleteAfterInstall to null,
-                )
+                booleans = buildMap {
+                    if (legacyDeleteAfterInstall != null) {
+                        put(InstallerPreferenceKeys.SaveToDownloads, !legacyDeleteAfterInstall)
+                    }
+                    put(InstallerPreferenceKeys.SaveToDownloadsMigrated, true)
+                    put(InstallerPreferenceKeys.LegacyDeleteAfterInstall, null)
+                }
             ),
         )
     }

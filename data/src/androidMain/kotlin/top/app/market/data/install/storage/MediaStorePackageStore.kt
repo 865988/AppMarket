@@ -33,9 +33,13 @@ internal class MediaStorePackageStore(
     }
 
     suspend fun list(): List<SavedPackage> = withContext(Dispatchers.IO) {
+        val nowMs = System.currentTimeMillis()
         val valid = mutableListOf<SavedPackage>()
         index.all().forEach { saved ->
-            if (saved.artifacts.all { canRead(Uri.parse(it.uri)) }) {
+            if (isSavedPackageExpired(saved.modifiedAt, nowMs)) {
+                saved.artifacts.forEach { artifact -> runCatching { deleteUri(Uri.parse(artifact.uri)) }.let { } }
+                index.remove(saved.id)
+            } else if (saved.artifacts.all { canRead(Uri.parse(it.uri)) }) {
                 valid += saved
             } else {
                 index.remove(saved.id)
@@ -45,7 +49,13 @@ internal class MediaStorePackageStore(
     }
 
     suspend fun get(id: String): SavedPackage? = withContext(Dispatchers.IO) {
-        index.get(id)?.takeIf { saved -> saved.artifacts.all { canRead(Uri.parse(it.uri)) } }
+        val saved = index.get(id) ?: return@withContext null
+        if (isSavedPackageExpired(saved.modifiedAt)) {
+            saved.artifacts.forEach { artifact -> runCatching { deleteUri(Uri.parse(artifact.uri)) }.let { } }
+            index.remove(saved.id)
+            return@withContext null
+        }
+        saved.takeIf { it.artifacts.all { artifact -> canRead(Uri.parse(artifact.uri)) } }
     }
 
     suspend fun delete(id: String) = withContext(Dispatchers.IO) {
@@ -55,12 +65,22 @@ internal class MediaStorePackageStore(
     }
 
     /**
-     * 清理下载中途被杀留下的 pending 条目。只以 pending 为依据——索引读失败会静默返回空，
-     * 若按"不在索引里"删，一次索引丢失就会清空用户下载目录里的全部安装包。
+     * 清理下载中途被杀留下的 pending 条目，以及已超过 24 小时保留期的已保存安装包。
+     * pending 清理只以 IS_PENDING 为依据——索引读失败不会误删用户未过期的安装包。
      */
     suspend fun sweepOrphans() = withContext(Dispatchers.IO) {
         runCatching { sweepPendingEntries() }.let { }
+        runCatching { sweepExpiredEntries() }.let { }
         Unit
+    }
+
+    private suspend fun sweepExpiredEntries(nowMs: Long = System.currentTimeMillis()) {
+        index.all().forEach { saved ->
+            if (isSavedPackageExpired(saved.modifiedAt, nowMs)) {
+                saved.artifacts.forEach { artifact -> runCatching { deleteUri(Uri.parse(artifact.uri)) }.let { } }
+                index.remove(saved.id)
+            }
+        }
     }
 
     private fun sweepPendingEntries() {
@@ -219,3 +239,11 @@ internal class MediaStorePackageStore(
         const val APK_MIME = "application/vnd.android.package-archive"
     }
 }
+
+internal const val SAVED_PACKAGE_RETENTION_MS = 24L * 60L * 60L * 1000L
+
+internal fun isSavedPackageExpired(
+    modifiedAt: Long,
+    nowMs: Long = System.currentTimeMillis(),
+    retentionMs: Long = SAVED_PACKAGE_RETENTION_MS,
+): Boolean = modifiedAt > 0L && nowMs - modifiedAt >= retentionMs

@@ -78,6 +78,8 @@ internal fun MainPage(
     todayViewModel: TodayViewModel,
     categoryViewModel: CategoryViewModel,
     appUpdateViewModel: AppUpdateViewModel,
+    selectedTabKey: String? = null,
+    onSelectedTabChanged: (String) -> Unit = {},
     pendingSearchKeyword: String? = null,
     onPendingSearchConsumed: () -> Unit = {},
 ) {
@@ -114,10 +116,16 @@ internal fun MainPage(
             ?: 0
     }
 
+    val initialPage = selectedTabKey
+        ?.let { key -> tabs.indexOfFirst { it.key == key }.takeIf { it >= 0 } }
+        ?: homeIndexOf(homePage)
     val pagerState = rememberPagerState(
-        initialPage = homeIndexOf(homePage),
+        initialPage = initialPage,
         pageCount = { tabs.size },
     )
+    LaunchedEffect(pagerState.currentPage, tabs) {
+        tabs.getOrNull(pagerState.currentPage)?.let { onSelectedTabChanged(it.key) }
+    }
     val scope = rememberCoroutineScope()
     var notificationPermissionRequested by remember { mutableStateOf(false) }
     var searchFocusRequestId by remember { mutableIntStateOf(0) }

@@ -289,7 +289,7 @@
     <string name="installer_delta_fallback_notice_summary">补丁无法合成、改下整包时弹出提示</string>
     <string name="installer_delta_fallback_toast">%1$s 增量更新失败，回退全量下载：%2$s</string>
     <string name="installer_save_to_downloads">保存到 Download</string>
-    <string name="installer_save_to_downloads_summary">安装时同时保存到系统 Download 目录</string>
+    <string name="installer_save_to_downloads_summary">安装时同时保存到系统 Download 目录（保留 24 小时后自动清理）</string>
     <string name="installer_auto_launch_confirm">自动打开安装确认</string>
     <string name="installer_auto_launch_confirm_summary">安装就绪时直接拉起系统安装界面；关闭后仅发通知提醒</string>
     <string name="installer_no_user_action">无需用户确认</string>
