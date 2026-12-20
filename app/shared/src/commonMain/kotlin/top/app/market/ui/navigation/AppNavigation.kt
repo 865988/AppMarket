@@ -3,6 +3,7 @@ package top.app.market.ui.navigation
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -15,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.navigationevent.NavigationEventInfo
@@ -109,8 +111,19 @@ fun AppNavigation(
     CompositionLocalProvider(LocalNavigator provides navigator) {
         ClipboardLinkPrompt(onOpen = { navigator.openMarketLink(it) })
         val currentRoute = backStack.lastOrNull() ?: Route.Main
-        AnimatedContent(
-            targetState = currentRoute,
+        val saveableStateHolder = rememberSaveableStateHolder()
+        val trackedRouteKeys = remember { mutableSetOf<String>() }
+        val transition = updateTransition(targetState = currentRoute, label = "appNav")
+        LaunchedEffect(transition.currentState, transition.targetState, backStack.size) {
+            if (transition.currentState == transition.targetState) {
+                val activeKeys = backStack.mapTo(mutableSetOf()) { it.toString() }
+                val removedKeys = trackedRouteKeys - activeKeys
+                removedKeys.forEach { saveableStateHolder.removeState(it) }
+                trackedRouteKeys.removeAll(removedKeys)
+                trackedRouteKeys.addAll(activeKeys)
+            }
+        }
+        transition.AnimatedContent(
             transitionSpec = {
                 val popping = navigator.lastPopped
                 if (popping) {
@@ -125,8 +138,8 @@ fun AppNavigation(
                             fadeOut(tween(180)))
                 }
             },
-            label = "appNav",
         ) { route ->
+            saveableStateHolder.SaveableStateProvider(key = route.toString()) {
             when (route) {
                 Route.Main -> MainPage(
                     navigator = navigator,
@@ -308,6 +321,7 @@ fun AppNavigation(
                     val vm = koinViewModel<ThemeSettingsViewModel>()
                     ThemeSettingsScreen(vm, onBack = { navigator.pop() })
                 }
+            }
             }
         }
     }
