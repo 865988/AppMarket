@@ -157,10 +157,18 @@ fun AppActionButton(
     fullWidth: Boolean = false,
 ) {
     val phase = downloadState?.phase
-    val active = phase != null && phase != DownloadPhase.FAILED
+    val isDownloadedReady = phase == DownloadPhase.DOWNLOADED
+    val active = phase != null && phase != DownloadPhase.FAILED && !isDownloadedReady
 
     if (!active) {
-        val isPrimary = actionKind == AppActionKind.INSTALL || actionKind == AppActionKind.UPDATE
+        val buttonText = if (isDownloadedReady) stringResource(Res.string.install) else text
+        val buttonClick: () -> Unit = if (isDownloadedReady) {
+            { onInstallDownloaded(downloadState.packageName) }
+        } else {
+            onAction
+        }
+        val buttonEnabled = if (isDownloadedReady) true else enabled
+        val isPrimary = isDownloadedReady || actionKind == AppActionKind.INSTALL || actionKind == AppActionKind.UPDATE
         val btnModifier = if (fullWidth) {
             modifier.fillMaxWidth().height(46.dp)
         } else {
@@ -168,9 +176,9 @@ fun AppActionButton(
         }
         if (fullWidth) {
             AppButton(
-                text = text,
-                onClick = onAction,
-                enabled = enabled,
+                text = buttonText,
+                onClick = buttonClick,
+                enabled = buttonEnabled,
                 modifier = btnModifier,
                 colors = if (isPrimary) {
                     ButtonDefaults.buttonColors(
@@ -186,9 +194,9 @@ fun AppActionButton(
             )
         } else {
             AppCompactButton(
-                text = text,
-                onClick = onAction,
-                enabled = enabled,
+                text = buttonText,
+                onClick = buttonClick,
+                enabled = buttonEnabled,
                 primary = isPrimary,
                 modifier = btnModifier,
             )
