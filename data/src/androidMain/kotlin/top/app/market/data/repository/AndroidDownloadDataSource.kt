@@ -3,7 +3,9 @@ package top.app.market.data.repository
 import android.content.pm.PackageInstaller
 import top.app.market.data.download.PlatformDownloadDataSource
 import top.app.market.data.install.DeltaFallbackBus
+import top.app.market.data.install.PackageStagingDownloader
 import top.app.market.data.install.RemotePackageDownloader
+import top.app.market.data.install.toInstallFailure
 import top.app.market.data.install.platform.InstallConfirmationLauncher
 import top.app.market.data.install.platform.InstallResultHandler
 import top.app.market.data.install.platform.InstallTaskLauncher
@@ -35,6 +37,7 @@ import top.app.market.domain.repository.PackageRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
@@ -59,6 +62,7 @@ import java.util.concurrent.ConcurrentHashMap
 internal class AndroidDownloadDataSource(
     private val tasks: InstallTaskStore,
     private val installer: InstallRepository,
+    private val stagingDownloader: PackageStagingDownloader,
     private val downloader: RemotePackageDownloader,
     private val packageStore: MediaStorePackageStore,
     private val staging: ArtifactStagingStore,
@@ -86,6 +90,8 @@ internal class AndroidDownloadDataSource(
     private val lifecycleMutex = Mutex()
     private val restored = CompletableDeferred<Unit>()
     private val downloadSlots = Semaphore(MAX_CONCURRENT_DOWNLOADS)
+    // 安装阶段严格串行，避免多个 session.commit() 并发触发系统静默更新节流、弹窗互相遮挡或 dexopt 排队超时
+    private val installMutex = Mutex()
 
     init {
         scope.launch {
@@ -291,49 +297,74 @@ internal class AndroidDownloadDataSource(
             return
         }
         try {
-            // 「全部更新」会一次拉起几十个任务，不限并发会切碎带宽并塞满暂存区；
-            // 已完整暂存在本地的安装包直接进入安装阶段，不再重播下载进度动画。
+            // 「全部更新」会一次拉起几十个任务，下载最多 3 并发，安装阶段通过 installMutex 严格串行：
+            // 1) 下载完成后立刻释放下载名额，不阻塞后续任务下载；
+            // 2) 安装会话逐个提交并等待结果，避免并发 commit 触发系统静默更新节流、弹窗遮挡或 dexopt 超时。
             val alreadyStaged = record.installAfterDownload && (
                 record.request.artifacts.all { it.source is InstallSource.Local } ||
                     staging.hasCompleteArtifacts(record.id, record.request.artifacts)
                 )
             val needsSlot = !alreadyStaged && record.request.artifacts.any { it.source !is InstallSource.Local }
-            if (needsSlot) {
-                updateRecord(taskId) { it.copy(phase = DownloadPhase.QUEUED, errorMessage = "") }
-                downloadSlots.acquire()
-            }
-            var effectiveMode: InstallerMode? = null
-            try {
-                updateRecord(taskId) {
-                    it.copy(
-                        phase = if (alreadyStaged) DownloadPhase.INSTALLING else DownloadPhase.DOWNLOADING,
-                        progress = if (alreadyStaged) 100 else it.progress,
-                        errorMessage = "",
-                    )
+            if (!record.installAfterDownload) {
+                if (needsSlot) {
+                    updateRecord(taskId) { it.copy(phase = DownloadPhase.QUEUED, errorMessage = "") }
+                    downloadSlots.acquire()
                 }
-                val events = if (record.installAfterDownload) {
-                    installer.install(record.request)
-                } else {
-                    downloader.download(record.request)
-                }
-                events.collect { event ->
-                    if (event is InstallEvent.SessionReady && event.installerMode != null) {
-                        effectiveMode = event.installerMode
+                try {
+                    updateRecord(taskId) { it.copy(phase = DownloadPhase.DOWNLOADING, errorMessage = "") }
+                    downloader.download(record.request).collect { event ->
+                        handleEvent(taskId, record, event, alreadyStaged = false)
                     }
-                    handleEvent(taskId, record, event, alreadyStaged = alreadyStaged)
+                } finally {
+                    if (needsSlot) downloadSlots.release()
                 }
-            } finally {
-                if (needsSlot) downloadSlots.release()
+            } else {
+                if (needsSlot) {
+                    updateRecord(taskId) { it.copy(phase = DownloadPhase.QUEUED, errorMessage = "") }
+                    downloadSlots.acquire()
+                    try {
+                        updateRecord(taskId) { it.copy(phase = DownloadPhase.DOWNLOADING, errorMessage = "") }
+                        withContext(Dispatchers.IO) {
+                            stagingDownloader.stage(record.request) { completed, total ->
+                                val percent = if (total > 0L) {
+                                    ((completed * 100L) / total).toInt().coerceIn(0, 100)
+                                } else {
+                                    null
+                                }
+                                updateRecord(taskId) {
+                                    it.copy(phase = DownloadPhase.DOWNLOADING, progress = percent)
+                                }
+                            }
+                        }
+                    } finally {
+                        downloadSlots.release()
+                    }
+                }
+                updateRecord(taskId) {
+                    it.copy(phase = DownloadPhase.INSTALLING, progress = 100, errorMessage = "")
+                }
+                installMutex.withLock {
+                    var effectiveMode: InstallerMode? = null
+                    installer.install(record.request).collect { event ->
+                        if (event is InstallEvent.SessionReady && event.installerMode != null) {
+                            effectiveMode = event.installerMode
+                        }
+                        handleEvent(taskId, record, event, alreadyStaged = true)
+                    }
+                    confirmInstall(taskId, effectiveMode)
+                    // 给系统 PackageManagerService 留出短暂冷却间隔，避免连续静默提交触发系统节流
+                    delay(SERIAL_INSTALL_COOLDOWN_MS)
+                }
             }
-            confirmInstall(taskId, effectiveMode)
         } catch (error: CancellationException) {
             withContext(NonCancellable) {
                 updateRecord(taskId) { it.copy(phase = DownloadPhase.PAUSED) }
             }
             throw error
         } catch (error: Throwable) {
-            val message = error.message ?: "Task failed"
-            recordFailure(taskId, InstallFailureCode.UNKNOWN, message) {
+            val failure = error.toInstallFailure()
+            val message = failure.message ?: error.message ?: "Task failed"
+            recordFailure(taskId, failure.code, message) {
                 it.copy(
                     phase = DownloadPhase.FAILED,
                     errorMessage = message,
@@ -837,9 +868,10 @@ internal class AndroidDownloadDataSource(
         val ResumablePhases = setOf(DownloadPhase.PAUSED, DownloadPhase.FAILED, DownloadPhase.DOWNLOADED)
         val PendingResultPhases = setOf(DownloadPhase.INSTALLING, DownloadPhase.AWAITING_USER_ACTION)
         val PrivilegedModes = setOf(InstallerMode.ROOT, InstallerMode.SHIZUKU)
-        const val PRIVILEGED_CONFIRM_TIMEOUT_MS = 30_000L
+        const val PRIVILEGED_CONFIRM_TIMEOUT_MS = 90_000L
         const val STANDARD_CONFIRM_TIMEOUT_MS = 180_000L
         const val INSTALL_CONFIRM_INTERVAL_MS = 400L
+        const val SERIAL_INSTALL_COOLDOWN_MS = 600L
         const val MAX_CONCURRENT_DOWNLOADS = 3
         const val STALE_INSTALL_AGE_MS = 30 * 60 * 1000L
     }
