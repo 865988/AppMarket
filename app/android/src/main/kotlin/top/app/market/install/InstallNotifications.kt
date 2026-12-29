@@ -24,10 +24,6 @@ internal object InstallNotifications {
     const val AUTO_HIDE_SECONDS = 3
     private const val AUTO_HIDE_MS = AUTO_HIDE_SECONDS * 1000L
 
-    // Android 16 ProgressStyle 分段权重：下载占大头，提交安装后没有细粒度回调
-    private const val SEGMENT_DOWNLOAD = 90
-    private const val SEGMENT_INSTALL = 10
-
     fun createChannels(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
@@ -104,16 +100,19 @@ internal object InstallNotifications {
     private fun downloadRank(state: DownloadState): Int =
         if (state.phase == DownloadPhase.INSTALLING) 100 else state.progress ?: 0
 
-    // promoteLiveUpdate=false 时走普通进度条：与超级岛互斥，避免两套胶囊机制并存打架。
     fun ongoing(
         context: Context,
         content: OngoingContent,
         largeIcon: Bitmap? = null,
-        promoteLiveUpdate: Boolean = true,
     ): NotificationCompat.Builder {
+        val statusText = if (!content.installing && content.percent != null) {
+            "${content.text} · ${content.percent}%"
+        } else {
+            content.text
+        }
         val builder = progressBuilder(context)
             .setContentTitle(content.title)
-            .setContentText(content.text)
+            .setContentText(statusText)
             .setContentIntent(
                 if (content.multiple) downloadsIntent(context)
                 else detailIntent(context, content.packageName)
@@ -128,14 +127,10 @@ internal object InstallNotifications {
             )
         }
 
-        if (promoteLiveUpdate) {
-            applyLiveUpdate(builder, content)
-        } else {
-            when {
-                content.installing -> builder.setProgress(0, 0, true)
-                content.percent != null -> builder.setProgress(100, content.percent, false)
-                else -> builder.setProgress(0, 0, true)
-            }
+        when {
+            content.installing -> builder.setProgress(0, 0, true)
+            content.percent != null -> builder.setProgress(100, content.percent, false)
+            else -> builder.setProgress(0, 0, true)
         }
         return builder
     }
@@ -236,27 +231,6 @@ internal object InstallNotifications {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-    // Android 16 Live Update：分段 ProgressStyle + 简短文本 + 申请晋升为常驻胶囊。
-    private fun applyLiveUpdate(builder: NotificationCompat.Builder, content: OngoingContent) {
-        val style = NotificationCompat.ProgressStyle()
-            .setProgressSegments(
-                listOf(
-                    NotificationCompat.ProgressStyle.Segment(SEGMENT_DOWNLOAD),
-                    NotificationCompat.ProgressStyle.Segment(SEGMENT_INSTALL),
-                )
-            )
-            .setStyledByProgress(true)
-        when {
-            // 提交安装后没有进度回调：停在安装段中点，chip 保持活动感
-            content.installing -> style.setProgress(SEGMENT_DOWNLOAD + SEGMENT_INSTALL / 2)
-            content.percent != null -> style.setProgress(content.percent * SEGMENT_DOWNLOAD / 100)
-            else -> style.setProgressIndeterminate(true)
-        }
-        builder.setStyle(style)
-            .setShortCriticalText(content.shortText)
-            .setRequestPromotedOngoing(true)
-    }
-
     private fun progressBuilder(context: Context): NotificationCompat.Builder =
         NotificationCompat.Builder(context, PROGRESS_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
@@ -264,6 +238,7 @@ internal object InstallNotifications {
             .setOnlyAlertOnce(true)
             .setOngoing(true)
             .setSilent(true)
+            .setShowWhen(false)
 
     private fun alertBuilder(context: Context): NotificationCompat.Builder =
         NotificationCompat.Builder(context, ALERT_CHANNEL_ID)

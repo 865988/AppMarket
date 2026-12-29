@@ -229,8 +229,7 @@ internal class InstallNotificationCoordinator(
         val content = InstallNotifications.ongoingContent(context, active)
         val appIcon = icons.resolveIcon(content.packageName, content.iconUrl)
         val focus = resolveFocus()
-        // 挂岛载荷时不申请 Live Update 晋升，二者互斥
-        val builder = InstallNotifications.ongoing(context, content, appIcon, promoteLiveUpdate = focus == null)
+        val builder = InstallNotifications.ongoing(context, content, appIcon)
         if (focus != null) {
             builder.addExtras(
                 MiIslandExtras.build(

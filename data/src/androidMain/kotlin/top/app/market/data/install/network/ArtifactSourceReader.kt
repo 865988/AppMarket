@@ -309,6 +309,13 @@ internal class ArtifactSourceReader(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Throwable) {
+                if (InstallHttpClient.isUnreachableHostError(error)) {
+                    throw InstallPipelineException(
+                        InstallFailureCode.NETWORK,
+                        error.message ?: "Package download failed",
+                        error,
+                    )
+                }
                 throw ParallelFallbackException(error.message ?: "Range probe failed")
             }
 
