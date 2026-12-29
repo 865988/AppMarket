@@ -5,7 +5,7 @@ import top.app.market.data.local.StringPreferenceKey
 
 object UpdatePreferenceKeys {
     private const val NS = "update_preferences"
-    val ShowSystemUpdates = BooleanPreferenceKey(NS, "show_system_updates", true)
+    val ShowSystemUpdates = BooleanPreferenceKey(NS, "show_system_updates", false)
     val RemoveSearchAds = BooleanPreferenceKey(NS, "remove_search_ads", true)
     val FilterQuickGames = BooleanPreferenceKey(NS, "filter_quick_games", true)
     val FilterReservationApps = BooleanPreferenceKey(NS, "filter_reservation_apps", true)

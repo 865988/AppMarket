@@ -37,7 +37,7 @@ data class UpdatesUiState(
     val refreshing: Boolean = false,
     val checkFailed: Boolean = false,
     val appListPermissionRequired: Boolean = false,
-    val showSystemUpdates: Boolean = true,
+    val showSystemUpdates: Boolean = false,
     val removeSearchAds: Boolean = true,
     val filterQuickGames: Boolean = true,
     val filterReservationApps: Boolean = true,

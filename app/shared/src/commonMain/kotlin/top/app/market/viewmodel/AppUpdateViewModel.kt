@@ -23,6 +23,11 @@ class AppUpdateViewModel(
     private val _isChecking = MutableStateFlow(false)
     val isChecking: StateFlow<Boolean> = _isChecking.asStateFlow()
 
+    /** 静默或手动检查到的可用新版本，仅用于在「设置 -> 检查更新」展示红点提示。 */
+    private val _availableRelease = MutableStateFlow<AppReleaseInfo?>(null)
+    val availableRelease: StateFlow<AppReleaseInfo?> = _availableRelease.asStateFlow()
+
+    /** 手动点击「检查更新」后展示的更新弹窗数据；静默检查不会自动弹窗。 */
     private val _newRelease = MutableStateFlow<AppReleaseInfo?>(null)
     val newRelease: StateFlow<AppReleaseInfo?> = _newRelease.asStateFlow()
 
@@ -30,14 +35,24 @@ class AppUpdateViewModel(
     val events: SharedFlow<AppUpdateEvent> = _events.asSharedFlow()
 
     fun checkForUpdate(currentVersionName: String, manual: Boolean) {
+        if (manual) {
+            val cached = _availableRelease.value
+            if (cached != null) {
+                _newRelease.value = cached
+                return
+            }
+        }
         if (_isChecking.value) return
         viewModelScope.launch {
             _isChecking.value = true
             try {
                 runCatchingCancellable { appUpdateRepository.checkForUpdate(currentVersionName) }
                     .onSuccess { release ->
+                        _availableRelease.value = release
                         if (release != null) {
-                            _newRelease.value = release
+                            if (manual) {
+                                _newRelease.value = release
+                            }
                         } else if (manual) {
                             _events.emit(AppUpdateEvent.AlreadyLatest)
                         }

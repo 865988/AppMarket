@@ -121,7 +121,7 @@ class StoreMigrationTest {
 
         assertTrue(prefs.initialized.value)
         assertEquals(HomePage.TODAY, prefs.homePage.value)
-        assertTrue(prefs.showSystemUpdates.value)
+        assertFalse(prefs.showSystemUpdates.value)
         scope.cancel()
     }
 

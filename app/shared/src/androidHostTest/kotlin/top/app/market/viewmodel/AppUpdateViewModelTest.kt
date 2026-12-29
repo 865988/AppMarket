@@ -97,9 +97,47 @@ class AppUpdateViewModelTest {
             viewModel.checkForUpdate("2.4.0", manual = true)
             advanceUntilIdle()
             assertEquals(release, viewModel.newRelease.value)
+            assertEquals(release, viewModel.availableRelease.value)
 
             viewModel.dismissUpdate()
             assertNull(viewModel.newRelease.value)
+            assertEquals(release, viewModel.availableRelease.value)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun silentCheckSetsAvailableReleaseWithoutOpeningDialogUntilManualTap() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val release = AppReleaseInfo(
+                versionName = "2.5.23",
+                releaseNotes = "Fixes",
+                downloadUrl = "https://example.com/app.apk",
+                mirrorDownloadUrl = "https://gh-proxy.com/https://example.com/app.apk",
+                htmlUrl = "https://example.com/release",
+            )
+            var repoCalls = 0
+            val viewModel = AppUpdateViewModel(
+                appUpdateRepository = object : AppUpdateRepository {
+                    override suspend fun checkForUpdate(currentVersionName: String): AppReleaseInfo {
+                        repoCalls += 1
+                        return release
+                    }
+                },
+            )
+
+            viewModel.checkForUpdate("2.5.22", manual = false)
+            advanceUntilIdle()
+            assertEquals(release, viewModel.availableRelease.value)
+            assertNull(viewModel.newRelease.value)
+            assertEquals(1, repoCalls)
+
+            viewModel.checkForUpdate("2.5.22", manual = true)
+            advanceUntilIdle()
+            assertEquals(release, viewModel.newRelease.value)
+            assertEquals(1, repoCalls)
         } finally {
             Dispatchers.resetMain()
         }
