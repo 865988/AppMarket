@@ -281,6 +281,42 @@ internal class AndroidDownloadDataSource(
         mutablePendingUserAction.value = null
     }
 
+    override fun reconcilePendingInstalls() {
+        scope.launch {
+            restored.await()
+            val awaiting = tasks.all().filter { it.phase == DownloadPhase.AWAITING_USER_ACTION }
+            if (awaiting.isEmpty()) return@launch
+            awaiting.forEach { record ->
+                val pkg = record.request.packageName
+                val installed = runCatching { packages.freshInstalledVersionCode(pkg) }.getOrNull()
+                if (installed != null && (record.request.versionCode <= 0L || installed >= record.request.versionCode)) {
+                    onPackageChanged(pkg)
+                    return@forEach
+                }
+                if (record.externalInstallerPackage != null) return@forEach
+                if (!confirmationLauncher.isSessionAlive(record.sessionId)) {
+                    val hasLocal = hasLocalPackage(record)
+                    if (hasLocal) {
+                        updateRecord(record.id) {
+                            it.copy(
+                                phase = DownloadPhase.DOWNLOADED,
+                                progress = 100,
+                                sessionId = null,
+                                errorMessage = "",
+                            )
+                        }
+                    } else {
+                        lifecycleMutex.withLock {
+                            tasks.remove(record.id)
+                            staging.clear(record.id)
+                            removePublishedState(record)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     override suspend fun process(taskId: String) {
         restored.await()
         val job = currentCoroutineContext().job
@@ -319,12 +355,13 @@ internal class AndroidDownloadDataSource(
                     if (needsSlot) downloadSlots.release()
                 }
             } else {
+                var stagedFiles: List<File?>? = null
                 if (needsSlot) {
                     updateRecord(taskId) { it.copy(phase = DownloadPhase.QUEUED, errorMessage = "") }
                     downloadSlots.acquire()
                     try {
                         updateRecord(taskId) { it.copy(phase = DownloadPhase.DOWNLOADING, errorMessage = "") }
-                        withContext(Dispatchers.IO) {
+                        stagedFiles = withContext(Dispatchers.IO) {
                             stagingDownloader.stage(record.request) { completed, total ->
                                 val percent = if (total > 0L) {
                                     ((completed * 100L) / total).toInt().coerceIn(0, 100)
@@ -345,7 +382,12 @@ internal class AndroidDownloadDataSource(
                 }
                 installMutex.withLock {
                     var effectiveMode: InstallerMode? = null
-                    installer.install(record.request).collect { event ->
+                    val installEvents = if (installer is top.app.market.data.install.AndroidInstallRepositoryImpl) {
+                        installer.install(record.request, preStaged = stagedFiles)
+                    } else {
+                        installer.install(record.request)
+                    }
+                    installEvents.collect { event ->
                         if (event is InstallEvent.SessionReady && event.installerMode != null) {
                             effectiveMode = event.installerMode
                         }
@@ -817,7 +859,7 @@ internal class AndroidDownloadDataSource(
             icon = icon,
             marketSource = source,
             artifacts = resolvedParts.mapIndexed { index, part ->
-                val fullSource = InstallSource.Remote(part.url, requestHeaders)
+                val fullSource = InstallSource.Remote(part.url, requestHeaders, part.fallbackUrls)
                 val patch = part.patch
                 InstallArtifact(
                     name = sessionName(index, part.name, part.type),
@@ -827,6 +869,7 @@ internal class AndroidDownloadDataSource(
                             patch = InstallSource.Remote(
                                 patch.url,
                                 patch.requestHeaders.ifEmpty { requestHeaders },
+                                patch.fallbackUrls,
                             ),
                             patchSize = patch.size,
                             patchChecksum = patch.hash,

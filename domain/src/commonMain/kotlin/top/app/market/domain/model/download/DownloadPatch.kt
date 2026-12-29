@@ -1,4 +1,4 @@
-﻿package top.app.market.domain.model.download
+package top.app.market.domain.model.download
 
 data class DownloadPatch(
     val url: String,
@@ -10,6 +10,7 @@ data class DownloadPatch(
     val protocol: String = DownloadPatchProtocol.FILE,
     /** Headers may be URL-signed independently from the full APK request. */
     val requestHeaders: Map<String, String> = emptyMap(),
+    val fallbackUrls: List<String> = emptyList(),
 )
 
 object DownloadPatchProtocol {

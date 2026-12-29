@@ -1,4 +1,4 @@
-﻿package top.app.market.data.install.task
+package top.app.market.data.install.task
 
 import top.app.market.data.local.PreferencesDataSource
 import top.app.market.data.local.StringPreferenceKey
@@ -170,14 +170,17 @@ internal class InstallTaskStore(
                 put("sourceType", "remote")
                 put("url", value.url)
                 put("headers", JSONObject(value.headers))
+                if (value.fallbackUrls.isNotEmpty()) put("fallbackUrls", JSONArray(value.fallbackUrls))
             }
 
             is InstallSource.Delta -> {
                 put("sourceType", "delta")
                 put("fullUrl", value.full.url)
                 put("fullHeaders", JSONObject(value.full.headers))
+                if (value.full.fallbackUrls.isNotEmpty()) put("fullFallbackUrls", JSONArray(value.full.fallbackUrls))
                 put("patchUrl", value.patch.url)
                 put("patchHeaders", JSONObject(value.patch.headers))
+                if (value.patch.fallbackUrls.isNotEmpty()) put("patchFallbackUrls", JSONArray(value.patch.fallbackUrls))
                 put("patchSize", value.patchSize)
                 put("patchChecksum", value.patchChecksum)
                 put("patchVersion", value.patchVersion)
@@ -197,7 +200,7 @@ internal class InstallTaskStore(
         val source = when (optString("sourceType")) {
             "remote" -> {
                 val url = optString("url").takeIf { it.isNotBlank() } ?: return null
-                InstallSource.Remote(url, stringMap("headers"))
+                InstallSource.Remote(url, stringMap("headers"), stringList("fallbackUrls"))
             }
 
             "delta" -> {
@@ -205,8 +208,8 @@ internal class InstallTaskStore(
                 val patchUrl = optString("patchUrl").takeIf { it.isNotBlank() } ?: return null
                 val baseApkPath = optString("baseApkPath").takeIf { it.isNotBlank() } ?: return null
                 InstallSource.Delta(
-                    full = InstallSource.Remote(fullUrl, stringMap("fullHeaders")),
-                    patch = InstallSource.Remote(patchUrl, stringMap("patchHeaders")),
+                    full = InstallSource.Remote(fullUrl, stringMap("fullHeaders"), stringList("fullFallbackUrls")),
+                    patch = InstallSource.Remote(patchUrl, stringMap("patchHeaders"), stringList("patchFallbackUrls")),
                     patchSize = optLong("patchSize", -1L),
                     patchChecksum = optString("patchChecksum"),
                     patchVersion = optInt("patchVersion"),
@@ -230,6 +233,16 @@ internal class InstallTaskStore(
         val values = optJSONObject(name) ?: return emptyMap()
         return buildMap {
             values.keys().forEach { key -> put(key, values.optString(key)) }
+        }
+    }
+
+    private fun JSONObject.stringList(name: String): List<String> {
+        val array = optJSONArray(name) ?: return emptyList()
+        return buildList {
+            for (index in 0 until array.length()) {
+                val value = array.optString(index)
+                if (value.isNotBlank()) add(value)
+            }
         }
     }
 

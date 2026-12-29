@@ -93,9 +93,40 @@ internal class ArtifactSourceReader(
         checksum: String,
         onBytes: suspend (Long) -> Unit,
     ) {
-        if (!source.url.startsWith("https://", ignoreCase = true)) {
+        val candidates = (listOf(source.url) + source.fallbackUrls)
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
+        val httpsCandidates = candidates.filter { it.startsWith("https://", ignoreCase = true) }
+        if (httpsCandidates.isEmpty()) {
             throw InstallPipelineException(InstallFailureCode.NETWORK, "Only HTTPS package URLs are allowed")
         }
+        var lastError: InstallPipelineException? = null
+        for ((index, url) in httpsCandidates.withIndex()) {
+            val candidateSource = if (url == source.url) source else source.copy(url = url, fallbackUrls = emptyList())
+            try {
+                stageRemoteSingleUrl(candidateSource, target, expectedSize, checksum, onBytes)
+                return
+            } catch (error: InstallPipelineException) {
+                if (error.code != InstallFailureCode.NETWORK || index == httpsCandidates.lastIndex) {
+                    throw error
+                }
+                lastError = error
+                debugLog("ArtifactDownload") {
+                    "CDN host failed for ${target.name} (${error.message}), switching to fallback #${index + 1}"
+                }
+            }
+        }
+        throw lastError ?: InstallPipelineException(InstallFailureCode.NETWORK, "Package download failed")
+    }
+
+    private suspend fun stageRemoteSingleUrl(
+        source: InstallSource.Remote,
+        target: File,
+        expectedSize: Long,
+        checksum: String,
+        onBytes: suspend (Long) -> Unit,
+    ) {
         try {
             stageRemoteAttempt(source, target, expectedSize, checksum, onBytes)
         } catch (_: StaleStagingException) {

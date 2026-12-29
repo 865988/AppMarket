@@ -1,4 +1,4 @@
-﻿package top.app.market.domain.model.install
+package top.app.market.domain.model.install
 
 data class InstallArtifact(
     val name: String,
@@ -15,6 +15,7 @@ sealed interface InstallSource {
     data class Remote(
         val url: String,
         val headers: Map<String, String> = emptyMap(),
+        val fallbackUrls: List<String> = emptyList(),
     ) : InstallSource
 
     data class Delta(

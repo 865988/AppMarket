@@ -145,8 +145,10 @@ internal fun MainPage(
         if (!launched) updatesViewModel.refresh(force = true)
     }
 
-    androidx.lifecycle.compose.LifecycleResumeEffect(updatesViewModel) {
+    val downloads = koinInject<top.app.market.domain.repository.DownloadRepository>()
+    androidx.lifecycle.compose.LifecycleResumeEffect(updatesViewModel, downloads) {
         updatesViewModel.refresh(force = false)
+        downloads.reconcilePendingInstalls()
         onPauseOrDispose {}
     }
 

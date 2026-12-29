@@ -21,6 +21,7 @@ interface InstallSessionIconProvider {
 
 interface InstallConfirmationLauncher {
     fun launch(packageName: String, sessionId: Int? = null): Boolean
+    fun isSessionAlive(sessionId: Int?): Boolean = false
 }
 
 interface ExternalInstallerLauncher {

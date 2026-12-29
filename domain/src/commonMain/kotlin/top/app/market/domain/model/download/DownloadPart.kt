@@ -1,4 +1,4 @@
-﻿package top.app.market.domain.model.download
+package top.app.market.domain.model.download
 
 data class DownloadPart(
     val name: String,
@@ -7,4 +7,5 @@ data class DownloadPart(
     val size: Long,
     val hash: String = "",
     val patch: DownloadPatch? = null,
+    val fallbackUrls: List<String> = emptyList(),
 )

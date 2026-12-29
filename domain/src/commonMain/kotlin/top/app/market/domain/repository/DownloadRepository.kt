@@ -1,4 +1,4 @@
-﻿package top.app.market.domain.repository
+package top.app.market.domain.repository
 
 import top.app.market.domain.model.download.DownloadMeta
 import top.app.market.domain.model.download.DownloadState
@@ -20,4 +20,6 @@ interface DownloadRepository {
     fun cancel(packageName: String, versionCode: Long)
     fun clear(packageName: String)
     fun consumePendingUserAction()
+    /** 前台恢复时巡检处于等待确认态的安装会话，自动收敛已被系统销毁的会话状态。 */
+    fun reconcilePendingInstalls() {}
 }

@@ -310,7 +310,7 @@ internal class XiaomiApi(
         if (targetVersionCode != null && expectedVersionCode > 0 && responseVersionCode > 0 && responseVersionCode != expectedVersionCode) {
             throw MarketException("服务器未开放该版本 APK: 目标 $expectedVersionCode, 返回 $responseVersionName($responseVersionCode)")
         }
-        val hosts = json.arr("hosts")
+        val hosts = resolveXiaomiDownloadHosts(json)
         val apks = json.arr("apks") ?: JsonArray(emptyList())
         if (apks.len == 0) {
             val reason = json.str("unfitnessDesc")
@@ -320,12 +320,11 @@ internal class XiaomiApi(
                 if (reason.isBlank()) "下载失败: 无 APK 包体" else "下载失败: $reason"
             )
         }
-        val host = hosts.strAt(0).ifBlank { json.str("host", "https://fgb0.market.xiaomi.com/download/") }
         val patchVersion = json.int("bspatchVersion")
         // Dynamic-feature records can precede the canonical base entry. Keep base/base first so
         // the installer always maps the actual base APK to base.apk.
         val parts = canonicalizeXiaomiParts(
-            downloadParts(apks, host, patchVersion, app.installedOldApkHash)
+            downloadParts(apks, hosts, patchVersion, app.installedOldApkHash)
         )
         val primary = primaryDownloadPart(parts)
         val fullDownloadSize = parts.sumOf { it.size }.takeIf { it > 0L }
@@ -1143,7 +1142,7 @@ internal class XiaomiApi(
 
     private fun downloadParts(
         apks: JsonArray,
-        host: String,
+        hosts: List<String>,
         patchVersion: Int,
         oldApkHash: String,
     ): List<DownloadPart> {
@@ -1155,23 +1154,27 @@ internal class XiaomiApi(
             val diffPath = apk.str("diffUrl")
             val diffSize = apk.long("diffSize")
             val patch = if (diffPath.isNotBlank() && diffSize > 0L) {
+                val patchUrls = resolveXiaomiDownloadUrls(hosts, diffPath)
                 DownloadPatch(
-                    url = resolvedUrl(host, diffPath),
+                    url = patchUrls.first(),
                     size = diffSize,
                     hash = apk.str("diffHash"),
                     version = patchVersion,
                     oldApkHash = oldApkHash,
+                    fallbackUrls = patchUrls.drop(1),
                 )
             } else {
                 null
             }
+            val apkUrls = resolveXiaomiDownloadUrls(hosts, path)
             parts += DownloadPart(
                 name = apk.str("name").ifBlank { "base" },
                 type = apk.str("type").ifBlank { "base" },
-                url = resolvedUrl(host, path),
+                url = apkUrls.first(),
                 size = apk.long("size"),
                 hash = apk.str("hash"),
                 patch = patch,
+                fallbackUrls = apkUrls.drop(1),
             )
         }
         return parts
@@ -1519,3 +1522,22 @@ internal fun parseXiaomiCategoryApps(json: JsonObject): SearchPage {
     }.distinctBy { it.packageName }
     return SearchPage(items, hasMore = json.bool("hasNext", items.isNotEmpty()))
 }
+
+internal fun resolveXiaomiDownloadHosts(json: JsonObject): List<String> {
+    val hosts = buildList {
+        val array = json.arr("hosts")
+        for (i in 0 until array.len) {
+            val entry = array.strAt(i).trim()
+            if (entry.isNotBlank()) add(entry)
+        }
+        val single = json.str("host").trim()
+        if (single.isNotBlank()) add(single)
+    }.distinct()
+    return hosts.ifEmpty { listOf("https://fgb0.market.xiaomi.com/download/") }
+}
+
+internal fun resolveXiaomiDownloadUrls(hosts: List<String>, path: String): List<String> {
+    val resolved = hosts.map { resolvedUrl(it, path) }.filter { it.isNotBlank() }.distinct()
+    return resolved.ifEmpty { listOf(path) }
+}
+

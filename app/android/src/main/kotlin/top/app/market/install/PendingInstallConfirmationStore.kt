@@ -22,10 +22,13 @@ internal class PendingInstallConfirmationStore(
         confirmIntents.remove(packageName)
     }
 
-    override fun launch(packageName: String, sessionId: Int?): Boolean {
-        val sessionAlive = sessionId == null || runCatching {
+    override fun isSessionAlive(sessionId: Int?): Boolean =
+        sessionId != null && runCatching {
             context.packageManager.packageInstaller.getSessionInfo(sessionId) != null
         }.getOrDefault(false)
+
+    override fun launch(packageName: String, sessionId: Int?): Boolean {
+        val sessionAlive = sessionId == null || isSessionAlive(sessionId)
         if (!sessionAlive) {
             confirmIntents.remove(packageName)
             return false

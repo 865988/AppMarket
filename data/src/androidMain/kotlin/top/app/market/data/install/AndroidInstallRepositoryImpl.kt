@@ -53,7 +53,14 @@ internal class AndroidInstallRepositoryImpl(
     private val activeJobs = ConcurrentHashMap<String, Job>()
 
     @SuppressLint("RequestInstallPackagesPolicy")
-    override fun install(request: InstallRequest): Flow<InstallEvent> = channelFlow {
+    override fun install(request: InstallRequest): Flow<InstallEvent> =
+        install(request, preStaged = null)
+
+    @SuppressLint("RequestInstallPackagesPolicy")
+    internal fun install(
+        request: InstallRequest,
+        preStaged: List<java.io.File?>?,
+    ): Flow<InstallEvent> = channelFlow {
         require(request.artifacts.isNotEmpty()) { "Install request has no artifacts" }
         val job = currentCoroutineContext().job
         check(activeJobs.putIfAbsent(request.id, job) == null) { "Install task ${request.id} is already active" }
@@ -73,15 +80,17 @@ internal class AndroidInstallRepositoryImpl(
                     discovery.listCandidates().any { it.packageName == packageName }
                 }.getOrDefault(false)
                 if (isAvailable) {
-                    thirdPartyInstaller.install(request, packageName).collect { send(it) }
+                    thirdPartyInstaller.install(request, packageName, preStaged = preStaged).collect { send(it) }
                     return@channelFlow
                 }
                 preferences.setMode(InstallerMode.STANDARD)
                 mode = InstallerMode.STANDARD
             }
-            send(InstallEvent.Preparing)
-            // 第一阶段：远端 artifact 断点续传暂存；取消保留数据，恢复后继续传
-            val staged = stagingDownloader.stage(request) { completed, total ->
+            if (preStaged == null) {
+                send(InstallEvent.Preparing)
+            }
+            // 第一阶段：远端 artifact 断点续传暂存；若上游已完成暂存与校验，直接复用跳过二次哈希
+            val staged = preStaged ?: stagingDownloader.stage(request) { completed, total ->
                 send(InstallEvent.Progress(completed, total))
             }
             // 第二阶段：本地数据写入安装会话；仅本地源（保存的安装包）在此阶段报进度
