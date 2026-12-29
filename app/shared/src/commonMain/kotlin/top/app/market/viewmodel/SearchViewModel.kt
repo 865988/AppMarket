@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 
 /** 每个来源独立翻页，各自的结尾位置可能不同。 */
 @Immutable
@@ -193,23 +194,72 @@ class SearchViewModel(
         }
         searchJob = viewModelScope.launch {
             val sources = _uiState.value.sources
-            val fetched = fetchPages(keyword, sources.associateWith { 0 })
-            // 单源故障不该挡住另一源的结果
-            if (fetched.values.none { it.isSuccess }) {
-                val failure = firstError(fetched)
-                _uiState.update { it.copy(loading = false, errorMessage = failure?.message ?: "Search failed") }
+            if (sources.size <= 1) {
+                val fetched = fetchPages(keyword, sources.associateWith { 0 })
+                if (fetched.values.none { it.isSuccess }) {
+                    val failure = firstError(fetched)
+                    _uiState.update { it.copy(loading = false, errorMessage = failure?.message ?: "Search failed") }
+                    return@launch
+                }
+                val items = toItems(mergeApps(emptyList(), orderedApps(fetched)), emptyList())
+                _uiState.update {
+                    it.copy(
+                        loading = false,
+                        results = items,
+                        activeKeyword = keyword,
+                        paging = pagingOf(fetched, pages = sources.associateWith { 0 }),
+                        showNoResults = items.isEmpty(),
+                        searchEpoch = it.searchEpoch + 1,
+                    )
+                }
                 return@launch
             }
-            val items = toItems(mergeApps(emptyList(), orderedApps(fetched)), emptyList())
-            _uiState.update {
-                it.copy(
-                    loading = false,
-                    results = items,
-                    activeKeyword = keyword,
-                    paging = pagingOf(fetched, pages = sources.associateWith { 0 }),
-                    showNoResults = items.isEmpty(),
-                    searchEpoch = it.searchEpoch + 1,
-                )
+
+            // 多源搜索：按各源返回先后流式合并展示，快的源先出结果，不被慢源阻塞首屏
+            val fetched = LinkedHashMap<AppSource, Result<SearchPage>>()
+            val mergeMutex = kotlinx.coroutines.sync.Mutex()
+            var publishedAny = false
+            val initialPages = sources.associateWith { 0 }
+            coroutineScope {
+                sources.forEach { source ->
+                    launch {
+                        val result = runCatchingCancellable { searchSource(source, keyword, 0) }
+                        mergeMutex.withLock {
+                            fetched[source] = result
+                            val isDone = fetched.size == sources.size
+                            if (result.isSuccess) {
+                                val merged = mergeApps(emptyList(), orderedApps(fetched))
+                                val items = toItems(merged, _uiState.value.results)
+                                val firstPublish = !publishedAny
+                                publishedAny = true
+                                _uiState.update {
+                                    it.copy(
+                                        loading = false,
+                                        results = items,
+                                        activeKeyword = keyword,
+                                        paging = pagingOf(fetched, pages = initialPages),
+                                        showNoResults = isDone && items.isEmpty(),
+                                        searchEpoch = if (firstPublish) it.searchEpoch + 1 else it.searchEpoch,
+                                    )
+                                }
+                            } else if (isDone) {
+                                if (!publishedAny) {
+                                    val failure = firstError(fetched)
+                                    _uiState.update {
+                                        it.copy(loading = false, errorMessage = failure?.message ?: "Search failed")
+                                    }
+                                } else {
+                                    _uiState.update {
+                                        it.copy(
+                                            loading = false,
+                                            showNoResults = it.results.isEmpty(),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

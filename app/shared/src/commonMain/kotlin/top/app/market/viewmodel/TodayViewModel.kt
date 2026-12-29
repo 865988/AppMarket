@@ -85,11 +85,22 @@ class TodayViewModel(
     private suspend fun switchSource(source: AppSource) {
         activeSource = source
         sourceGeneration++
+        val generation = sourceGeneration
         nextFeedPage = 0
         articleCache.clear()
         loadingArticleId = null
-        _uiState.value = TodayUiState(source = source)
-        loadFeedPage(source, sourceGeneration, replace = true)
+        val cached = runCatchingCancellable { prefs.loadCachedTodayFeed(source) }.getOrNull()
+        if (source != activeSource || generation != sourceGeneration) return
+        if (cached != null && cached.items.isNotEmpty()) {
+            _uiState.value = TodayUiState(
+                source = source,
+                feed = cached,
+                feedLoading = false,
+            )
+        } else {
+            _uiState.value = TodayUiState(source = source)
+        }
+        loadFeedPage(source, generation, replace = true)
     }
 
     private suspend fun loadFeedPage(source: AppSource, generation: Long, replace: Boolean) {
@@ -98,21 +109,33 @@ class TodayViewModel(
         if (source != activeSource || generation != sourceGeneration) return
         val page = result.getOrNull()
         if (page != null && requestedPage == nextFeedPage) nextFeedPage++
+        if (page != null && replace && requestedPage == 0 && page.items.isNotEmpty()) {
+            viewModelScope.launch { runCatching { prefs.saveCachedTodayFeed(source, page) }.let { } }
+        }
 
         _uiState.update { before ->
-            val existing = if (replace) emptyList() else before.feed.items
-            val existingKeys = existing.mapTo(HashSet(), TodayFeaturedItem::feedKey)
-            val appended = page?.items.orEmpty().filter { existingKeys.add(it.feedKey()) }
-            before.copy(
-                source = source,
-                feed = TodayFeedPage(
-                    items = existing + appended,
-                    hasMore = page?.hasMore ?: before.feed.hasMore,
-                ),
-                feedLoading = false,
-                feedLoadingMore = false,
-                feedError = result.exceptionOrNull()?.message.orEmpty(),
-            )
+            if (page == null) {
+                before.copy(
+                    source = source,
+                    feedLoading = false,
+                    feedLoadingMore = false,
+                    feedError = if (before.feed.items.isEmpty()) result.exceptionOrNull()?.message.orEmpty() else "",
+                )
+            } else {
+                val existing = if (replace) emptyList() else before.feed.items
+                val existingKeys = existing.mapTo(HashSet(), TodayFeaturedItem::feedKey)
+                val appended = page.items.filter { existingKeys.add(it.feedKey()) }
+                before.copy(
+                    source = source,
+                    feed = TodayFeedPage(
+                        items = existing + appended,
+                        hasMore = page.hasMore,
+                    ),
+                    feedLoading = false,
+                    feedLoadingMore = false,
+                    feedError = "",
+                )
+            }
         }
     }
 

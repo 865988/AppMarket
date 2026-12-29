@@ -303,66 +303,164 @@ internal class UpdatePreferencesRepositoryImpl(
     override suspend fun loadCachedUpdates(): List<MarketAppInfo> = withContext(Dispatchers.Default) {
         val raw = preferences.read(UpdatePreferenceKeys.CachedUpdates)?.takeIf { it.isNotBlank() } ?: return@withContext emptyList()
         val arr = runCatching { json.parseToJsonElement(raw) as? JsonArray }.getOrNull() ?: return@withContext emptyList()
-        arr.mapNotNull { element ->
-            val o = element as? JsonObject ?: return@mapNotNull null
-            val pkg = o.str("packageName")
-            if (pkg.isBlank()) return@mapNotNull null
-            MarketAppInfo(
-                appId = o.long("appId"),
-                packageName = pkg,
-                displayName = o.str("displayName", pkg),
-                publisherName = o.str("publisherName"),
-                versionName = o.str("versionName"),
-                versionCode = o.long("versionCode"),
-                icon = o.str("icon"),
-                apkSize = o.long("apkSize"),
-                deltaSize = o.long("deltaSize"),
-                ratingScore = o.double("ratingScore"),
-                changeLog = o.str("changeLog"),
-                isSystemApp = o.bool("isSystemApp"),
-                openLink = o.str("openLink"),
-                installedVersionName = o.str("installedVersionName"),
-                installedVersionCode = o.long("installedVersionCode"),
-                installedOldApkHash = o.str("installedOldApkHash", "0"),
-                installedBaseApkPath = o.str("installedBaseApkPath"),
-                installedSplits = o.str("installedSplits", "0"),
-                type = o.str("type"),
-                source = AppSource.entries.firstOrNull { it.token == o.str("source") } ?: AppSource.XIAOMI,
-            )
-        }
+        arr.mapNotNull { (it as? JsonObject)?.toCachedMarketAppInfo() }
     }
 
     // 编码整份更新列表（含 changeLog 全文）不能留在调用方的主线程上，与 loadCachedUpdates 对称
     override suspend fun saveCachedUpdates(updates: List<MarketAppInfo>) = withContext(Dispatchers.Default) {
-        val arr = buildJsonArray {
-            updates.forEach { app ->
-                add(
-                    buildJsonObject {
-                        put("appId", app.appId)
-                        put("packageName", app.packageName)
-                        put("displayName", app.displayName)
-                        put("publisherName", app.publisherName)
-                        put("versionName", app.versionName)
-                        put("versionCode", app.versionCode)
-                        put("icon", app.icon)
-                        put("apkSize", app.apkSize)
-                        put("deltaSize", app.deltaSize)
-                        put("ratingScore", app.ratingScore)
-                        put("changeLog", app.changeLog)
-                        put("isSystemApp", app.isSystemApp)
-                        put("openLink", app.openLink)
-                        put("installedVersionName", app.installedVersionName)
-                        put("installedVersionCode", app.installedVersionCode)
-                        put("installedOldApkHash", app.installedOldApkHash)
-                        put("installedBaseApkPath", app.installedBaseApkPath)
-                        put("installedSplits", app.installedSplits)
-                        put("type", app.type)
-                        put("source", app.source.token)
-                    }
+        val arr = buildJsonArray { updates.forEach { add(it.toCacheJson()) } }
+        preferences.put(UpdatePreferenceKeys.CachedUpdates, arr.toString())
+    }
+
+    override suspend fun loadCachedTodayFeed(source: AppSource): top.app.market.domain.model.today.TodayFeedPage? =
+        withContext(Dispatchers.Default) {
+            val key = StringPreferenceKey(FEED_CACHE_NS, "today_${source.token}")
+            val raw = preferences.read(key)?.takeIf { it.isNotBlank() } ?: return@withContext null
+            val obj = runCatching { json.parseToJsonElement(raw) as? JsonObject }.getOrNull() ?: return@withContext null
+            val itemsArr = obj["items"] as? JsonArray ?: return@withContext null
+            val items = itemsArr.mapNotNull { element ->
+                val o = element as? JsonObject ?: return@mapNotNull null
+                val app = (o["app"] as? JsonObject)?.toCachedMarketAppInfo()
+                val apps = (o["apps"] as? JsonArray)?.mapNotNull { (it as? JsonObject)?.toCachedMarketAppInfo() }
+                    ?: app?.let(::listOf).orEmpty()
+                top.app.market.domain.model.today.TodayFeaturedItem(
+                    rId = o.str("rId"),
+                    title = o.str("title"),
+                    summary = o.str("summary"),
+                    coverImage = o.str("coverImage"),
+                    app = app,
+                    articleLink = o.str("articleLink"),
+                    apps = apps,
+                    awardName = o.str("awardName"),
+                    showTitleLabel = o.bool("showTitleLabel", true),
+                    showCoverText = o.bool("showCoverText", true),
                 )
             }
+            if (items.isEmpty()) return@withContext null
+            top.app.market.domain.model.today.TodayFeedPage(
+                items = items,
+                hasMore = obj.bool("hasMore", true),
+            )
         }
-        preferences.put(UpdatePreferenceKeys.CachedUpdates, arr.toString())
+
+    override suspend fun saveCachedTodayFeed(
+        source: AppSource,
+        page: top.app.market.domain.model.today.TodayFeedPage,
+    ) = withContext(Dispatchers.Default) {
+        if (page.items.isEmpty()) return@withContext
+        val key = StringPreferenceKey(FEED_CACHE_NS, "today_${source.token}")
+        val payload = buildJsonObject {
+            put("hasMore", page.hasMore)
+            put(
+                "items",
+                buildJsonArray {
+                    page.items.take(MAX_CACHED_TODAY_ITEMS).forEach { item ->
+                        add(
+                            buildJsonObject {
+                                put("rId", item.rId)
+                                put("title", item.title)
+                                put("summary", item.summary)
+                                put("coverImage", item.coverImage)
+                                item.app?.let { put("app", it.toCacheJson()) }
+                                put("articleLink", item.articleLink)
+                                if (item.apps.isNotEmpty()) {
+                                    put("apps", buildJsonArray { item.apps.forEach { add(it.toCacheJson()) } })
+                                }
+                                put("awardName", item.awardName)
+                                put("showTitleLabel", item.showTitleLabel)
+                                put("showCoverText", item.showCoverText)
+                            }
+                        )
+                    }
+                }
+            )
+        }
+        preferences.put(key, payload.toString())
+    }
+
+    override suspend fun loadCachedCategoryApps(cacheKey: String): top.app.market.domain.model.market.SearchPage? =
+        withContext(Dispatchers.Default) {
+            if (cacheKey.isBlank()) return@withContext null
+            val key = StringPreferenceKey(FEED_CACHE_NS, "cat_$cacheKey")
+            val raw = preferences.read(key)?.takeIf { it.isNotBlank() } ?: return@withContext null
+            val obj = runCatching { json.parseToJsonElement(raw) as? JsonObject }.getOrNull() ?: return@withContext null
+            val itemsArr = obj["items"] as? JsonArray ?: return@withContext null
+            val items = itemsArr.mapNotNull { (it as? JsonObject)?.toCachedMarketAppInfo() }
+            if (items.isEmpty()) return@withContext null
+            top.app.market.domain.model.market.SearchPage(
+                items = items,
+                hasMore = obj.bool("hasMore", true),
+            )
+        }
+
+    override suspend fun saveCachedCategoryApps(
+        cacheKey: String,
+        page: top.app.market.domain.model.market.SearchPage,
+    ) = withContext(Dispatchers.Default) {
+        if (cacheKey.isBlank() || page.items.isEmpty()) return@withContext
+        val key = StringPreferenceKey(FEED_CACHE_NS, "cat_$cacheKey")
+        val payload = buildJsonObject {
+            put("hasMore", page.hasMore)
+            put(
+                "items",
+                buildJsonArray {
+                    page.items.take(MAX_CACHED_CATEGORY_ITEMS).forEach { add(it.toCacheJson()) }
+                }
+            )
+        }
+        preferences.put(key, payload.toString())
+    }
+
+    private fun JsonObject.toCachedMarketAppInfo(): MarketAppInfo? {
+        val pkg = str("packageName")
+        if (pkg.isBlank()) return null
+        return MarketAppInfo(
+            appId = long("appId"),
+            packageName = pkg,
+            displayName = str("displayName", pkg),
+            publisherName = str("publisherName"),
+            versionName = str("versionName"),
+            versionCode = long("versionCode"),
+            icon = str("icon"),
+            apkSize = long("apkSize"),
+            deltaSize = long("deltaSize"),
+            ratingScore = double("ratingScore"),
+            changeLog = str("changeLog"),
+            isSystemApp = bool("isSystemApp"),
+            openLink = str("openLink"),
+            installedVersionName = str("installedVersionName"),
+            installedVersionCode = long("installedVersionCode"),
+            installedOldApkHash = str("installedOldApkHash", "0"),
+            installedBaseApkPath = str("installedBaseApkPath"),
+            installedSplits = str("installedSplits", "0"),
+            type = str("type"),
+            category = str("category"),
+            source = AppSource.entries.firstOrNull { it.token == str("source") } ?: AppSource.XIAOMI,
+        )
+    }
+
+    private fun MarketAppInfo.toCacheJson(): JsonObject = buildJsonObject {
+        put("appId", appId)
+        put("packageName", packageName)
+        put("displayName", displayName)
+        put("publisherName", publisherName)
+        put("versionName", versionName)
+        put("versionCode", versionCode)
+        put("icon", icon)
+        put("apkSize", apkSize)
+        put("deltaSize", deltaSize)
+        put("ratingScore", ratingScore)
+        put("changeLog", changeLog)
+        put("isSystemApp", isSystemApp)
+        put("openLink", openLink)
+        put("installedVersionName", installedVersionName)
+        put("installedVersionCode", installedVersionCode)
+        put("installedOldApkHash", installedOldApkHash)
+        put("installedBaseApkPath", installedBaseApkPath)
+        put("installedSplits", installedSplits)
+        put("type", type)
+        put("category", category)
+        put("source", source.token)
     }
 
     // 这三个值已有常驻热 StateFlow；每次搜索/翻页再往磁盘跑一趟纯属浪费
@@ -375,6 +473,12 @@ internal class UpdatePreferencesRepositoryImpl(
     private suspend fun current(state: StateFlow<Boolean>): Boolean {
         initialized.first { it }
         return state.value
+    }
+
+    private companion object {
+        const val FEED_CACHE_NS = "feed_cache"
+        const val MAX_CACHED_TODAY_ITEMS = 24
+        const val MAX_CACHED_CATEGORY_ITEMS = 40
     }
 }
 

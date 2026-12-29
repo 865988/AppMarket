@@ -100,14 +100,16 @@ internal class InstallNotificationCoordinator(
         }
     }
 
-    suspend fun handleUserConfirmation(packageName: String, displayName: String, confirmIntent: Intent?): Boolean {
-        confirmIntent?.let { confirmations.put(packageName, it) }
+    suspend fun handleUserConfirmation(
+        packageName: String,
+        displayName: String,
+        sessionId: Int?,
+        confirmIntent: Intent?,
+    ): Boolean {
+        confirmIntent?.let { confirmations.enqueue(packageName, sessionId, it) }
         val autoLaunch = runCatching { preferences.autoLaunchConfirmUi() }.getOrDefault(true)
         if (autoLaunch && confirmIntent != null && appInForeground()) {
-            val launched = runCatching {
-                context.startActivity(Intent(confirmIntent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            }.isSuccess
-            if (launched) return true
+            if (confirmations.tryLaunchNext(allowRelaunchActive = false)) return true
         }
         val iconUrl = downloads.states.value[packageName]?.icon ?: tracked[packageName]?.icon.orEmpty()
         val icon = icons.resolveIcon(packageName, iconUrl)
@@ -116,6 +118,12 @@ internal class InstallNotificationCoordinator(
             InstallNotifications.awaitingConfirm(context, displayName, confirmIntent, icon),
         )
         return false
+    }
+
+    private suspend fun maybeAdvanceConfirmationQueue() {
+        if (!appInForeground()) return
+        if (!runCatching { preferences.autoLaunchConfirmUi() }.getOrDefault(true)) return
+        confirmations.tryLaunchNext(allowRelaunchActive = false)
     }
 
     /** 用户在系统确认页主动取消：抑制紧随其后的失败态通知。 */
@@ -163,10 +171,13 @@ internal class InstallNotificationCoordinator(
                     )
                 }
 
-                // 用户从等待确认态取消：只撤掉确认通知
+                // 用户从等待确认态取消：只撤掉确认通知并推进队列弹出下一个
                 else -> {
                     confirmations.remove(packageName)
                     cancelAlert(packageName)
+                    if (previous == DownloadPhase.AWAITING_USER_ACTION) {
+                        maybeAdvanceConfirmationQueue()
+                    }
                 }
             }
 
@@ -183,7 +194,10 @@ internal class InstallNotificationCoordinator(
         confirmations.remove(packageName)
         userAborted.remove(packageName)
         cancelAlert(packageName)
-        if (appInForeground()) return
+        if (appInForeground()) {
+            maybeAdvanceConfirmationQueue()
+            return
+        }
         val icon = icons.resolveIcon(packageName, task.icon)
         postAlert(
             packageName = packageName,
@@ -199,8 +213,10 @@ internal class InstallNotificationCoordinator(
         confirmations.remove(state.packageName)
         if (userAborted.remove(state.packageName)) {
             cancelAlert(state.packageName)
+            maybeAdvanceConfirmationQueue()
             return
         }
+        maybeAdvanceConfirmationQueue()
         if (appInForeground()) {
             cancelAlert(state.packageName)
             return

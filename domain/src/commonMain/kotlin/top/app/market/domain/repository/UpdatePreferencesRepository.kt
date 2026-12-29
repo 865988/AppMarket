@@ -2,7 +2,9 @@ package top.app.market.domain.repository
 
 import top.app.market.domain.model.market.AppSource
 import top.app.market.domain.model.market.MarketAppInfo
+import top.app.market.domain.model.market.SearchPage
 import top.app.market.domain.model.preference.HomePage
+import top.app.market.domain.model.today.TodayFeedPage
 import top.app.market.domain.model.update.IgnoredUpdate
 import kotlinx.coroutines.flow.StateFlow
 
@@ -59,4 +61,8 @@ interface UpdatePreferencesRepository {
     suspend fun currentFilterReservationApps(): Boolean
     suspend fun loadCachedUpdates(): List<MarketAppInfo>
     suspend fun saveCachedUpdates(updates: List<MarketAppInfo>)
+    suspend fun loadCachedTodayFeed(source: AppSource): TodayFeedPage? = null
+    suspend fun saveCachedTodayFeed(source: AppSource, page: TodayFeedPage) = Unit
+    suspend fun loadCachedCategoryApps(cacheKey: String): SearchPage? = null
+    suspend fun saveCachedCategoryApps(cacheKey: String, page: SearchPage) = Unit
 }

@@ -13,7 +13,7 @@ internal fun HttpClientConfig<*>.installSharedHttp() {
     }
     install(HttpTimeout) {
         requestTimeoutMillis = 60_000
-        connectTimeoutMillis = 15_000
+        connectTimeoutMillis = 8_000
         socketTimeoutMillis = 30_000
     }
     // 地铁/电梯里的一次瞬断不该把整次检查更新或搜索打成失败态；这些请求语义上都是幂等的

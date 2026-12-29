@@ -37,25 +37,76 @@ class AndroidInstalledPackagesRepositoryImpl(
 ) : InstalledPackagesRepository {
     @Volatile
     private var cache: List<InstalledPackage>? = null
+    private val permissionConfirmed = AtomicBoolean(false)
+    private val dirtyPackages = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val generation = AtomicLong(0L)
     private val receiverRegistered = AtomicBoolean(false)
     private val scanMutex = Mutex()
 
     override suspend fun installed(): List<InstalledPackage> = withContext(Dispatchers.IO) {
         ensureReceiver()
-        cache?.let { return@withContext it }
+        cache?.let { cached ->
+            if (dirtyPackages.isEmpty()) return@withContext cached
+        }
         // Serialize the cold scan so concurrent first callers (seed reconciliation + live check) share
         // one enumeration instead of each running confirmedScan().
         scanMutex.withLock {
-            cache?.let { return@withContext it }
+            val currentCache = cache
+            if (currentCache != null) {
+                if (dirtyPackages.isEmpty()) return@withContext currentCache
+                val changed = dirtyPackages.toList()
+                dirtyPackages.removeAll(changed.toSet())
+                val updated = patchCache(currentCache, changed)
+                cache = updated
+                return@withContext updated
+            }
             val genBefore = generation.get()
-            val scanned = confirmedScan()
+            dirtyPackages.clear()
+            val scanned = if (permissionConfirmed.get()) {
+                scan().also { result ->
+                    if (!isReliableScan(result)) {
+                        permissionConfirmed.set(false)
+                        throw InstalledPackagesUnavailableException()
+                    }
+                }
+            } else {
+                confirmedScan().also { permissionConfirmed.set(true) }
+            }
             // Publish then re-check the generation: drop the cache if a package change raced the scan,
             // so the broadcast's invalidation wins over this now-stale scan.
             cache = scanned
-            if (generation.get() != genBefore) cache = null
-            scanned
+            if (generation.get() != genBefore) {
+                val raced = dirtyPackages.toList()
+                if (raced.isNotEmpty()) {
+                    dirtyPackages.removeAll(raced.toSet())
+                    cache = patchCache(scanned, raced)
+                } else {
+                    cache = null
+                }
+            }
+            cache ?: scanned
         }
+    }
+
+    private fun patchCache(
+        current: List<InstalledPackage>,
+        changedPackages: List<String>,
+    ): List<InstalledPackage> {
+        val pm = context.packageManager
+        val flags = updatePackageQueryFlags()
+        val byPackage = current.associateByTo(LinkedHashMap(current.size)) { it.packageName }
+        changedPackages.forEach { pkg ->
+            if (pkg.isBlank()) return@forEach
+            val info = runCatching {
+                pm.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(flags.toLong()))
+            }.getOrNull()
+            if (info == null) {
+                byPackage.remove(pkg)
+            } else {
+                byPackage[pkg] = info.toInstalledPackage(pm)
+            }
+        }
+        return byPackage.values.toList()
     }
 
     override suspend fun installedPackage(packageName: String): InstalledPackage? = withContext(Dispatchers.IO) {
@@ -73,14 +124,19 @@ class AndroidInstalledPackagesRepositoryImpl(
         info.toInstalledPackage(pm)
     }
 
-    /** Registers a one-shot receiver that drops the cache whenever the installed set changes. */
+    /** Registers a one-shot receiver that incrementally marks changed packages dirty instead of wiping the full scan. */
     private fun ensureReceiver() {
         if (!receiverRegistered.compareAndSet(false, true)) return
         val appContext = context.applicationContext
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
                 generation.incrementAndGet()
-                cache = null
+                val pkg = intent?.data?.schemeSpecificPart?.takeIf { it.isNotBlank() }
+                if (pkg != null && cache != null) {
+                    dirtyPackages.add(pkg)
+                } else {
+                    cache = null
+                }
             }
         }
         val filter = IntentFilter().apply {

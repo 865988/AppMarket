@@ -286,6 +286,7 @@ internal class AndroidDownloadDataSource(
             restored.await()
             val awaiting = tasks.all().filter { it.phase == DownloadPhase.AWAITING_USER_ACTION }
             if (awaiting.isEmpty()) return@launch
+            var hasAliveConfirmation = false
             awaiting.forEach { record ->
                 val pkg = record.request.packageName
                 val installed = runCatching { packages.freshInstalledVersionCode(pkg) }.getOrNull()
@@ -295,6 +296,7 @@ internal class AndroidDownloadDataSource(
                 }
                 if (record.externalInstallerPackage != null) return@forEach
                 if (!confirmationLauncher.isSessionAlive(record.sessionId)) {
+                    confirmationLauncher.onPackageFinished(pkg)
                     val hasLocal = hasLocalPackage(record)
                     if (hasLocal) {
                         updateRecord(record.id) {
@@ -312,7 +314,12 @@ internal class AndroidDownloadDataSource(
                             removePublishedState(record)
                         }
                     }
+                } else {
+                    hasAliveConfirmation = true
                 }
+            }
+            if (hasAliveConfirmation && runCatching { preferences.autoLaunchConfirmUi() }.getOrDefault(true)) {
+                confirmationLauncher.resumePendingConfirmations()
             }
         }
     }
@@ -453,6 +460,7 @@ internal class AndroidDownloadDataSource(
         }
 
         val hasLocal = hasLocalPackage(record)
+        confirmationLauncher.onPackageFinished(record.request.packageName)
         val failureMessage = message ?: "Installation failed ($status)"
         val shouldShowFailure = status != PackageInstaller.STATUS_FAILURE_ABORTED
         recordFailure(
@@ -471,6 +479,7 @@ internal class AndroidDownloadDataSource(
 
     override suspend fun onPackageChanged(packageName: String) {
         restored.await()
+        confirmationLauncher.onPackageFinished(packageName)
         val completed = tasks.all().filter { record ->
             record.request.packageName == packageName &&
                     record.phase in setOf(DownloadPhase.INSTALLING, DownloadPhase.AWAITING_USER_ACTION)

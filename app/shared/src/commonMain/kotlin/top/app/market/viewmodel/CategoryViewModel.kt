@@ -195,14 +195,36 @@ class CategoryViewModel(
         load(key, replace = false)
     }
 
+    private fun cacheKeyOf(source: AppSource, key: CategoryKey): String =
+        "${source.token}_${key.category.name}_${key.subCategory?.name.orEmpty()}_${key.ranking?.name.orEmpty()}_${key.gameSubCategory?.name.orEmpty()}_${key.option.orEmpty()}"
+
     private fun load(key: CategoryKey, replace: Boolean) {
         if (jobs[key]?.isActive == true) return
         val source = activeSource
         val gen = generation
         if (replace) nextPage[key] = 0
         val page = nextPage[key] ?: 0
-        update(key) { it.copy(loading = replace, loadingMore = !replace, errorMessage = "") }
+        val hadItems = !sections.value[key]?.items.isNullOrEmpty()
+        update(key) { it.copy(loading = replace && !hadItems, loadingMore = !replace, errorMessage = "") }
         jobs[key] = viewModelScope.launch {
+            val cacheKey = cacheKeyOf(source, key)
+            if (replace && page == 0 && !hadItems) {
+                val cached = runCatchingCancellable { prefs.loadCachedCategoryApps(cacheKey) }.getOrNull()
+                if (gen != generation) return@launch
+                if (cached != null && cached.items.isNotEmpty()) {
+                    val cachedItems = resolveItems(cached.items)
+                    if (gen != generation) return@launch
+                    update(key) {
+                        it.copy(
+                            items = cachedItems,
+                            loading = false,
+                            loadingMore = false,
+                            hasMore = cached.hasMore,
+                            errorMessage = "",
+                        )
+                    }
+                }
+            }
             val result = runCatchingCancellable {
                 sources.categoryApps(
                     source = source,
@@ -221,10 +243,13 @@ class CategoryViewModel(
                     it.copy(
                         loading = false,
                         loadingMore = false,
-                        errorMessage = result.exceptionOrNull()?.message ?: "Load failed",
+                        errorMessage = if (it.items.isEmpty()) result.exceptionOrNull()?.message ?: "Load failed" else "",
                     )
                 }
                 return@launch
+            }
+            if (replace && page == 0 && fetched.items.isNotEmpty()) {
+                viewModelScope.launch { runCatching { prefs.saveCachedCategoryApps(cacheKey, fetched) }.let { } }
             }
             nextPage[key] = page + 1
             val existing = if (replace) emptyList() else sections.value[key]?.items.orEmpty()
@@ -237,6 +262,7 @@ class CategoryViewModel(
                     loading = false,
                     loadingMore = false,
                     hasMore = fetched.hasMore && fetched.items.isNotEmpty(),
+                    errorMessage = "",
                     epoch = if (replace) it.epoch + 1 else it.epoch,
                 )
             }

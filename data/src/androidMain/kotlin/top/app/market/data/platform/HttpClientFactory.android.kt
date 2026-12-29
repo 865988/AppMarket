@@ -4,10 +4,25 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpRequestRetry
 import io.ktor.client.plugins.HttpTimeout
+import okhttp3.ConnectionPool
 import okhttp3.Dispatcher
+import java.util.concurrent.TimeUnit
 
 /** Android uses the platform TLS stack required by vendor risk control. */
 fun createAndroidHttpClient(): HttpClient = HttpClient(OkHttp) {
+    engine {
+        config {
+            connectTimeout(8, TimeUnit.SECONDS)
+            readTimeout(30, TimeUnit.SECONDS)
+            connectionPool(ConnectionPool(16, 5, TimeUnit.MINUTES))
+            dispatcher(
+                Dispatcher().apply {
+                    maxRequests = 64
+                    maxRequestsPerHost = 16
+                }
+            )
+        }
+    }
     installSharedHttp()
 }
 
@@ -15,6 +30,9 @@ fun createAndroidHttpClient(): HttpClient = HttpClient(OkHttp) {
 fun createAndroidImageHttpClient(): HttpClient = HttpClient(OkHttp) {
     engine {
         config {
+            connectTimeout(6, TimeUnit.SECONDS)
+            readTimeout(15, TimeUnit.SECONDS)
+            connectionPool(ConnectionPool(16, 5, TimeUnit.MINUTES))
             dispatcher(
                 Dispatcher().apply {
                     maxRequests = 64
@@ -25,7 +43,7 @@ fun createAndroidImageHttpClient(): HttpClient = HttpClient(OkHttp) {
     }
     install(HttpTimeout) {
         requestTimeoutMillis = 20_000
-        connectTimeoutMillis = 10_000
+        connectTimeoutMillis = 6_000
         socketTimeoutMillis = 15_000
     }
     install(HttpRequestRetry) {

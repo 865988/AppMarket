@@ -1,4 +1,4 @@
-﻿package top.app.market.data.repository
+package top.app.market.data.repository
 
 import top.app.market.data.remote.xiaomi.XiaomiApi
 import top.app.market.domain.exception.InstalledPackagesUnavailableException
@@ -149,11 +149,21 @@ internal class MarketRepositoryImpl(
 
     private suspend fun deltaUpdatesEnabled(): Boolean = installerController.deltaUpdateEnabled()
 
-    // 开关读一次即可；哈希是对整个 base APK 做 MD5，逐个串行会把检查更新拖成分钟级
+    // 开关读一次即可；哈希是对整个 base APK 做 MD5，逐个串行会把检查更新拖成分钟级；
+    // 未显示系统应用时跳过隐藏系统包的整包哈希，避免白占磁盘 I/O。
     private suspend fun resolveOldApkHashes(apps: List<MarketAppInfo>): List<MarketAppInfo> = coroutineScope {
         val deltaEnabled = deltaUpdatesEnabled()
+        val showSystem = updatePrefs.showSystemUpdates.value
         val hashSlots = Semaphore(MAX_CONCURRENT_HASHES)
-        apps.map { app -> async { hashSlots.withPermit { app.withOldApkHash(deltaEnabled) } } }.awaitAll()
+        apps.map { app ->
+            async {
+                if (!showSystem && app.isSystemApp) {
+                    app.copy(installedOldApkHash = "0", deltaSize = 0L)
+                } else {
+                    hashSlots.withPermit { app.withOldApkHash(deltaEnabled) }
+                }
+            }
+        }.awaitAll()
     }
 
     private suspend fun MarketAppInfo.withOldApkHash(deltaUpdatesEnabled: Boolean): MarketAppInfo =
