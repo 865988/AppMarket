@@ -1,4 +1,4 @@
-﻿package top.app.market.viewmodel
+package top.app.market.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -48,6 +48,7 @@ class DownloadingAppsViewModel(
 
     fun installDownloaded(packageName: String) = downloads.install(packageName)
     fun pause(packageName: String) = downloads.cancel(packageName)
+    fun delete(packageName: String) = downloads.clear(packageName)
 
     private fun DownloadState.toAppInfo(source: AppSource) = MarketAppInfo(
         appId = appId,

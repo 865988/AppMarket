@@ -11,11 +11,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -104,6 +109,7 @@ fun DownloadingAppsScreen(
                         onResume = { viewModel.resume(state) },
                         onInstallDownloaded = { viewModel.installDownloaded(state.packageName) },
                         onCancel = { viewModel.pause(state.packageName) },
+                        onDelete = { viewModel.delete(state.packageName) },
                         modifier = Modifier.animateItem(placementSpec = null),
                     )
                 }
@@ -120,6 +126,7 @@ private fun DownloadingAppRow(
     onResume: () -> Unit,
     onInstallDownloaded: () -> Unit,
     onCancel: () -> Unit,
+    onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val showProgressBar = state.phase == DownloadPhase.DOWNLOADING ||
@@ -135,7 +142,7 @@ private fun DownloadingAppRow(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             AppIcon(
                 url = state.icon,
@@ -198,8 +205,19 @@ private fun DownloadingAppRow(
                 onResumeDownload = onResume,
                 onInstallDownloaded = { onInstallDownloaded() },
                 onCancel = onCancel,
-                modifier = Modifier.widthIn(min = 72.dp),
+                modifier = Modifier.widthIn(min = 68.dp),
             )
+            IconButton(
+                onClick = onDelete,
+                modifier = Modifier.size(32.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "删除",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
 
         if (showProgressBar) {

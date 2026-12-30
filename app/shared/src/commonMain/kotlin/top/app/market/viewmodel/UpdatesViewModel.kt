@@ -285,8 +285,15 @@ class UpdatesViewModel(
     fun installDownloaded(packageName: String) = downloads.install(packageName)
     fun cancelDownload(packageName: String) = downloads.cancel(packageName)
 
-    fun ignoreOnce(app: MarketAppInfo) = persist { prefs.ignoreOnce(app) }
-    fun ignorePermanently(app: MarketAppInfo) = persist { prefs.ignorePermanently(app) }
+    fun ignoreOnce(app: MarketAppInfo) {
+        downloads.clear(app.packageName)
+        persist { prefs.ignoreOnce(app) }
+    }
+
+    fun ignorePermanently(app: MarketAppInfo) {
+        downloads.clear(app.packageName)
+        persist { prefs.ignorePermanently(app) }
+    }
 
     private fun persist(block: suspend () -> Unit) {
         viewModelScope.launch { block() }

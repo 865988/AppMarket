@@ -462,6 +462,25 @@ internal class AndroidDownloadDataSource(
         val hasLocal = hasLocalPackage(record)
         confirmationLauncher.onPackageFinished(record.request.packageName)
         val failureMessage = message ?: "Installation failed ($status)"
+        val isIncompatibleConflict = status == PackageInstaller.STATUS_FAILURE_CONFLICT ||
+            status == PackageInstaller.STATUS_FAILURE_INCOMPATIBLE
+        if (isIncompatibleConflict) {
+            val friendlyMessage = if (status == PackageInstaller.STATUS_FAILURE_CONFLICT) {
+                "签名不一致或版本冲突，无法覆盖安装（已自动清理安装包）"
+            } else {
+                failureMessage
+            }
+            publishFailureAction(InstallFailureCode.SESSION, friendlyMessage)
+            lifecycleMutex.withLock {
+                if (!record.request.saveToDownloads) {
+                    record.savedPackageId?.let { savedId -> runCatching { packageStore.delete(savedId) }.let { } }
+                }
+                tasks.remove(record.id)
+                staging.clear(record.id)
+                removePublishedState(record)
+            }
+            return
+        }
         val shouldShowFailure = status != PackageInstaller.STATUS_FAILURE_ABORTED
         recordFailure(
             taskId = taskId,
